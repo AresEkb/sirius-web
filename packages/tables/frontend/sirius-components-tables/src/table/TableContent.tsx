@@ -203,8 +203,15 @@ export const TableContent = memo(
       isMultiSortEvent: () => true,
       onSortingChange: setSorting,
       initialState: {
+        density: 'compact',
         showGlobalFilter: enableGlobalFilter,
         columnPinning: { left: ['mrt-row-expand-header', 'mrt-row-header'], right: ['mrt-row-actions'] },
+      },
+      displayColumnDefOptions: {
+        'mrt-row-actions': {
+          header: '',
+          size: 50,
+        },
       },
       onColumnSizingChange: setColumnSizing,
       onColumnVisibilityChange: setColumnVisibility,
@@ -266,7 +273,7 @@ export const TableContent = memo(
       ),
       renderToolbarInternalActions: ({ table }) => (
         <Box>
-          {!readOnly && enableRowSizing ? (
+          {enableRowSizing ? (
             <>
               {linesState.some((line) => line.isResizable) ? (
                 <Tooltip disableInteractive title={t('autoSizeRowHeights')}>
