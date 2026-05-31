@@ -12,7 +12,7 @@
  *******************************************************************************/
 
 import { Edge, Node, useStoreApi } from '@xyflow/react';
-import { createContext, useCallback, useContext } from 'react';
+import { createContext, useCallback, useContext, useRef } from 'react';
 import { useStore } from '../representation/useStore';
 import { EdgeData, NodeData } from '../renderer/DiagramRenderer.types';
 import { initializeEdgeDrag, moveBendingPoint, moveTemporaryLine } from '../renderer/edge/geometry/edgeGeometry';
@@ -39,6 +39,7 @@ export const EdgeGeometryContextProvider = ({ children }: EdgeGeometryContextPro
   const store = useStoreApi<Node<NodeData>, Edge<EdgeData>>();
   const { getEdges, setNodes, setEdges } = useStore();
   const edges = getEdges();
+  const draggedRef = useRef(false);
   const { readOnly } = useContext<DiagramContextValue>(DiagramContext);
   const { nodeLayoutHandlers } = useContext<NodeTypeContextValue>(NodeTypeContext);
   const { handleDragStop } = useEdgeDragStopHandler();
@@ -79,6 +80,7 @@ export const EdgeGeometryContextProvider = ({ children }: EdgeGeometryContextPro
       }
       const input = resolveEdgeGeometryInput(edge, store.getState().nodeLookup, nodeLayoutHandlers);
       if (input) {
+        draggedRef.current = false;
         const edgeDragData = initializeEdgeDrag(input, { index, direction, isSegmentDragged });
         setEdges((previousEdges) => {
           return previousEdges.map((candidate) => {
@@ -95,6 +97,7 @@ export const EdgeGeometryContextProvider = ({ children }: EdgeGeometryContextPro
       }
     },
     onBendingPointDrag: (edgeId, eventData, index): void => {
+      draggedRef.current = true;
       setEdges((previousEdges) => {
         let changed = false;
         const updatedEdges = previousEdges.map((edge) => {
@@ -117,13 +120,20 @@ export const EdgeGeometryContextProvider = ({ children }: EdgeGeometryContextPro
       });
     },
     onBendingPointDragStop: (edgeId, eventData, index): void => {
-      if (canFinishDrag && dragData?.edgeId === edgeId && dragData.index === index && !dragData.isSegmentDragged) {
+      if (
+        draggedRef.current &&
+        canFinishDrag &&
+        dragData?.edgeId === edgeId &&
+        dragData.index === index &&
+        !dragData.isSegmentDragged
+      ) {
         handleDragStop(moveBendingPoint(dragData, eventData));
       } else {
         cancelDrag();
       }
     },
     onTemporaryLineDrag: (edgeId, eventData, index): void => {
+      draggedRef.current = true;
       setEdges((previousEdges) => {
         let changed = false;
         const updatedEdges = previousEdges.map((edge) => {
@@ -146,7 +156,13 @@ export const EdgeGeometryContextProvider = ({ children }: EdgeGeometryContextPro
       });
     },
     onTemporaryLineDragStop: (edgeId, eventData, index): void => {
-      if (canFinishDrag && dragData?.edgeId === edgeId && dragData.index === index && dragData.isSegmentDragged) {
+      if (
+        draggedRef.current &&
+        canFinishDrag &&
+        dragData?.edgeId === edgeId &&
+        dragData.index === index &&
+        dragData.isSegmentDragged
+      ) {
         handleDragStop(moveTemporaryLine(dragData, eventData));
       } else {
         cancelDrag();
