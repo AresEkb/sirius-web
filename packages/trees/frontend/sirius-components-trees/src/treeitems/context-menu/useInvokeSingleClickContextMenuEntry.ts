@@ -19,30 +19,43 @@ import { GQLSingleClickTreeItemContextMenuEntry } from './useContextMenuEntries.
 import {
   GQLInvokeSingleClickTreeItemContextMenuEntryData,
   GQLInvokeSingleClickTreeItemContextMenuEntryInput,
+  GQLInvokeSingleClickTreeItemContextMenuEntryPayload,
+  GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload,
   GQLInvokeSingleClickTreeItemContextMenuEntryVariables,
   UseInvokeSingleClickContextMenuEntryState,
   UseInvokeSingleClickContextMenuEntryValue,
 } from './useInvokeSingleClickContextMenuEntry.types';
 
-const invokeSingleClickTreeItemContextMenuEntryMutation = gql`
+export const invokeSingleClickTreeItemContextMenuEntryMutation = gql`
   mutation invokeSingleClickTreeItemContextMenuEntry($input: InvokeSingleClickTreeItemContextMenuEntryInput!) {
     invokeSingleClickTreeItemContextMenuEntry(input: $input) {
       __typename
-      ... on SuccessPayload {
-        messages {
-          body
-          level
-        }
-      }
       ... on ErrorPayload {
         messages {
           body
           level
         }
       }
+      ... on InvokeSingleClickTreeItemContextMenuEntrySuccessPayload {
+        messages {
+          body
+          level
+        }
+        newSelection {
+          entries {
+            id
+          }
+        }
+        treeItemIdsToExpand
+      }
     }
   }
 `;
+
+const isSuccessPayload = (
+  payload: GQLInvokeSingleClickTreeItemContextMenuEntryPayload
+): payload is GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload =>
+  payload.__typename === 'InvokeSingleClickTreeItemContextMenuEntrySuccessPayload';
 
 export const useInvokeSingleClickContextMenuEntry = (): UseInvokeSingleClickContextMenuEntryValue => {
   const [state, setState] = useState<UseInvokeSingleClickContextMenuEntryState>({
@@ -54,14 +67,18 @@ export const useInvokeSingleClickContextMenuEntry = (): UseInvokeSingleClickCont
     GQLInvokeSingleClickTreeItemContextMenuEntryData,
     GQLInvokeSingleClickTreeItemContextMenuEntryVariables
   >(invokeSingleClickTreeItemContextMenuEntryMutation);
-  useReporting(result, (payload) => payload.invokeSingleClickTreeItemContextMenuEntry);
+  useReporting(result, (data) => {
+    const payload = data.invokeSingleClickTreeItemContextMenuEntry;
+    return isSuccessPayload(payload) ? { ...payload, __typename: 'SuccessPayload' } : payload;
+  });
 
   const invokeEntry = (
     editingContextId: string,
     treeId: string,
     treeItemId: string,
     menuEntryId: string,
-    onClick: () => void
+    onClick: () => void,
+    onSuccess?: (payload: GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload) => void
   ) => {
     const input: GQLInvokeSingleClickTreeItemContextMenuEntryInput = {
       id: crypto.randomUUID(),
@@ -70,8 +87,12 @@ export const useInvokeSingleClickContextMenuEntry = (): UseInvokeSingleClickCont
       treeItemId,
       menuEntryId,
     };
-
-    invokeSingleClickTreeItemContextMenuEntry({ variables: { input } });
+    invokeSingleClickTreeItemContextMenuEntry({ variables: { input } }).then((result) => {
+      const payload = result.data?.invokeSingleClickTreeItemContextMenuEntry;
+      if (payload && isSuccessPayload(payload) && onSuccess) {
+        onSuccess(payload);
+      }
+    });
     onClick();
   };
 
@@ -99,13 +120,14 @@ export const useInvokeSingleClickContextMenuEntry = (): UseInvokeSingleClickCont
     treeId: string,
     treeItemId: string,
     menuEntry: GQLSingleClickTreeItemContextMenuEntry,
-    onClick: () => void
+    onClick: () => void,
+    onSuccess?: (payload: GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload) => void
   ) => {
     if (menuEntry.withImpactAnalysis) {
       setState((prevState) => ({
         ...prevState,
         currentEntry: menuEntry,
-        onEntryExecution: () => invokeEntry(editingContextId, treeId, treeItemId, menuEntry.id, onClick),
+        onEntryExecution: () => invokeEntry(editingContextId, treeId, treeItemId, menuEntry.id, onClick, onSuccess),
       }));
       getImpactAnalysisReport({
         variables: {
@@ -116,7 +138,7 @@ export const useInvokeSingleClickContextMenuEntry = (): UseInvokeSingleClickCont
         },
       });
     } else {
-      invokeEntry(editingContextId, treeId, treeItemId, menuEntry.id, onClick);
+      invokeEntry(editingContextId, treeId, treeItemId, menuEntry.id, onClick, onSuccess);
       onClick();
     }
   };

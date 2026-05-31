@@ -21,6 +21,7 @@ import {
 import { UseInvokeContextMenuEntryValue } from './useInvokeContextMenuEntry.types';
 import { useInvokeFetchContextMenuEntry } from './useInvokeFetchContextMenuEntry';
 import { useInvokeSingleClickContextMenuEntry } from './useInvokeSingleClickContextMenuEntry';
+import { GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload } from './useInvokeSingleClickContextMenuEntry.types';
 
 export const isFetchTreeItemContextMenuEntry = (
   tool: GQLTreeItemContextMenuEntry
@@ -43,12 +44,13 @@ export const useInvokeContextMenuEntry = (): UseInvokeContextMenuEntryValue => {
     treeId: string,
     treeItemId: string,
     menuEntry: GQLTreeItemContextMenuEntry,
-    onClick: () => void
+    onClick: () => void,
+    onSuccess?: (payload: GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload) => void
   ) => {
     if (isFetchTreeItemContextMenuEntry(menuEntry)) {
       invokeFetchContextMenuEntry(editingContextId, treeId, treeItemId, menuEntry, onClick);
     } else if (isSingleClickTreeItemContextMenuEntry(menuEntry)) {
-      invokeSingleClickContextMenuEntry(editingContextId, treeId, treeItemId, menuEntry, onClick);
+      invokeSingleClickContextMenuEntry(editingContextId, treeId, treeItemId, menuEntry, onClick, onSuccess);
     }
   };
 
@@ -57,7 +59,8 @@ export const useInvokeContextMenuEntry = (): UseInvokeContextMenuEntryValue => {
     treeId: string,
     treeItemId: string,
     menuEntry: GQLTreeItemContextMenuEntry,
-    onClick: () => void
+    onClick: () => void,
+    onSuccess?: (payload: GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload) => void
   ) => {
     const menuEntryIsOverridden = treeItemContextMenuOverrideContributions.some((contribution) =>
       contribution.canHandle(menuEntry)
@@ -68,7 +71,7 @@ export const useInvokeContextMenuEntry = (): UseInvokeContextMenuEntryValue => {
       // overridden entries define their own behavior and we cannot assume they rely on these mutations.
       return;
     }
-    invokeEntry(editingContextId, treeId, treeItemId, menuEntry, onClick);
+    invokeEntry(editingContextId, treeId, treeItemId, menuEntry, onClick, onSuccess);
   };
   return { invokeContextMenuEntry };
 };
