@@ -19,7 +19,8 @@ export interface UseInvokeSingleClickContextMenuEntryValue {
     treeId: string,
     treeItemId: string,
     menuEntry: GQLSingleClickTreeItemContextMenuEntry,
-    onClick: () => void
+    onClick: () => void,
+    onSuccess?: (payload: GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload) => void
   ) => void;
 }
 
@@ -62,4 +63,22 @@ export interface GQLInvokeSingleClickTreeItemContextMenuEntryInput {
   menuEntryId: string;
 }
 
-export type GQLInvokeSingleClickTreeItemContextMenuEntryPayload = GQLSuccessPayload | GQLErrorPayload;
+export type GQLInvokeSingleClickTreeItemContextMenuEntryPayload =
+  | GQLErrorPayload
+  | GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload;
+
+export interface GQLInvokeSingleClickTreeItemContextMenuEntrySuccessPayload
+  extends Omit<GQLSuccessPayload, '__typename'> {
+  __typename: 'InvokeSingleClickTreeItemContextMenuEntrySuccessPayload';
+  id: string;
+  newSelection: GQLWorkbenchSelection | null;
+  treeItemIdsToExpand: string[];
+}
+
+export interface GQLWorkbenchSelection {
+  entries: GQLWorkbenchSelectionEntry[];
+}
+
+export interface GQLWorkbenchSelectionEntry {
+  id: string;
+}
