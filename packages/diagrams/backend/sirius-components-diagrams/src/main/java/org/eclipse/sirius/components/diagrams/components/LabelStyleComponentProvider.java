@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025 Obeo.
+ * Copyright (c) 2025, 2026 Obeo.
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import org.eclipse.sirius.components.diagrams.LabelRotation;
 import org.eclipse.sirius.components.diagrams.LabelStyle;
 import org.eclipse.sirius.components.diagrams.LabelVisibility;
 import org.eclipse.sirius.components.diagrams.LineStyle;
@@ -47,66 +48,20 @@ public class LabelStyleComponentProvider {
 
         LabelAppearanceHandler labelAppearanceHandler = new LabelAppearanceHandler(appearanceChanges, previousCustomizedStyleProperties, optionalPreviousLabelStyle.orElse(null));
 
-        LabelAppearanceProperty<String> colorAppearance = labelAppearanceHandler.getColor(() -> labelStyleDescription.getColorProvider().apply(variableManager));
-        String color = colorAppearance.value();
-        if (colorAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.COLOR);
-        }
-        LabelAppearanceProperty<Integer> fontSizeAppearance = labelAppearanceHandler.getFontSize(() -> labelStyleDescription.getFontSizeProvider().apply(variableManager));
-        Integer fontSize = fontSizeAppearance.value();
-        if (fontSizeAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.FONT_SIZE);
-        }
-        LabelAppearanceProperty<Boolean> boldAppearance = labelAppearanceHandler.isBold(() -> labelStyleDescription.getBoldProvider().apply(variableManager));
-        Boolean bold = boldAppearance.value();
-        if (boldAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.BOLD);
-        }
-        LabelAppearanceProperty<Boolean> italicAppearance = labelAppearanceHandler.isItalic(() -> labelStyleDescription.getItalicProvider().apply(variableManager));
-        Boolean italic = italicAppearance.value();
-        if (italicAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.ITALIC);
-        }
-        LabelAppearanceProperty<Boolean> strikeThroughAppearance = labelAppearanceHandler.isStrikeThrough(() -> labelStyleDescription.getStrikeThroughProvider().apply(variableManager));
-        Boolean strikeThrough = strikeThroughAppearance.value();
-        if (strikeThroughAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.STRIKE_THROUGH);
-        }
-        LabelAppearanceProperty<Boolean> underlineAppearance = labelAppearanceHandler.isUnderline(() -> labelStyleDescription.getUnderlineProvider().apply(variableManager));
-        Boolean underline = underlineAppearance.value();
-        if (underlineAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.UNDERLINE);
-        }
-        LabelAppearanceProperty<String> backgroundAppearance = labelAppearanceHandler.getBackground(() -> labelStyleDescription.getBackgroundProvider().apply(variableManager));
-        String background = backgroundAppearance.value();
-        if (backgroundAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.BACKGROUND);
-        }
-        LabelAppearanceProperty<String> borderColorAppearance = labelAppearanceHandler.getBorderColor(() -> labelStyleDescription.getBorderColorProvider().apply(variableManager));
-        String borderColor = borderColorAppearance.value();
-        if (borderColorAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.BORDER_COLOR);
-        }
-        LabelAppearanceProperty<Integer> borderRadiusAppearance = labelAppearanceHandler.getBorderRadius(() -> labelStyleDescription.getBorderRadiusProvider().apply(variableManager));
-        Integer borderRadius = borderRadiusAppearance.value();
-        if (borderRadiusAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.BORDER_RADIUS);
-        }
-        LabelAppearanceProperty<Integer> borderSizeAppearance = labelAppearanceHandler.getBorderSize(() -> labelStyleDescription.getBorderSizeProvider().apply(variableManager));
-        Integer borderSize = borderSizeAppearance.value();
-        if (borderSizeAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.BORDER_SIZE);
-        }
-        LabelAppearanceProperty<LineStyle> borderLineStyleAppearance = labelAppearanceHandler.getBorderStyle(() -> labelStyleDescription.getBorderStyleProvider().apply(variableManager));
-        LineStyle borderLineStyle = borderLineStyleAppearance.value();
-        if (borderLineStyleAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.BORDER_STYLE);
-        }
-        LabelAppearanceProperty<LabelVisibility> visibilityAppearance = labelAppearanceHandler.getVisibility(() -> labelStyleDescription.getVisibilityProvider().apply(variableManager));
-        LabelVisibility visibility = visibilityAppearance.value();
-        if (visibilityAppearance.customized()) {
-            newCustomizedStyleProperties.add(LabelAppearanceHandler.VISIBILITY);
-        }
+        String color = this.getAppearanceValue(labelAppearanceHandler.getColor(() -> labelStyleDescription.getColorProvider().apply(variableManager)), LabelAppearanceHandler.COLOR, newCustomizedStyleProperties);
+        Integer fontSize = this.getAppearanceValue(labelAppearanceHandler.getFontSize(() -> labelStyleDescription.getFontSizeProvider().apply(variableManager)), LabelAppearanceHandler.FONT_SIZE, newCustomizedStyleProperties);
+        Boolean bold = this.getAppearanceValue(labelAppearanceHandler.isBold(() -> labelStyleDescription.getBoldProvider().apply(variableManager)), LabelAppearanceHandler.BOLD, newCustomizedStyleProperties);
+        Boolean italic = this.getAppearanceValue(labelAppearanceHandler.isItalic(() -> labelStyleDescription.getItalicProvider().apply(variableManager)), LabelAppearanceHandler.ITALIC, newCustomizedStyleProperties);
+        Boolean strikeThrough = this.getAppearanceValue(labelAppearanceHandler.isStrikeThrough(() -> labelStyleDescription.getStrikeThroughProvider().apply(variableManager)), LabelAppearanceHandler.STRIKE_THROUGH, newCustomizedStyleProperties);
+        Boolean underline = this.getAppearanceValue(labelAppearanceHandler.isUnderline(() -> labelStyleDescription.getUnderlineProvider().apply(variableManager)), LabelAppearanceHandler.UNDERLINE, newCustomizedStyleProperties);
+        String background = this.getAppearanceValue(labelAppearanceHandler.getBackground(() -> labelStyleDescription.getBackgroundProvider().apply(variableManager)), LabelAppearanceHandler.BACKGROUND, newCustomizedStyleProperties);
+        String borderColor = this.getAppearanceValue(labelAppearanceHandler.getBorderColor(() -> labelStyleDescription.getBorderColorProvider().apply(variableManager)), LabelAppearanceHandler.BORDER_COLOR, newCustomizedStyleProperties);
+        Integer borderRadius = this.getAppearanceValue(labelAppearanceHandler.getBorderRadius(() -> labelStyleDescription.getBorderRadiusProvider().apply(variableManager)), LabelAppearanceHandler.BORDER_RADIUS, newCustomizedStyleProperties);
+        Integer borderSize = this.getAppearanceValue(labelAppearanceHandler.getBorderSize(() -> labelStyleDescription.getBorderSizeProvider().apply(variableManager)), LabelAppearanceHandler.BORDER_SIZE, newCustomizedStyleProperties);
+        LineStyle borderLineStyle = this.getAppearanceValue(labelAppearanceHandler.getBorderStyle(() -> labelStyleDescription.getBorderStyleProvider().apply(variableManager)), LabelAppearanceHandler.BORDER_STYLE, newCustomizedStyleProperties);
+        LabelVisibility visibility = this.getAppearanceValue(labelAppearanceHandler.getVisibility(() -> labelStyleDescription.getVisibilityProvider().apply(variableManager)), LabelAppearanceHandler.VISIBILITY, newCustomizedStyleProperties);
+
+        LabelRotation rotation = this.getAppearanceValue(labelAppearanceHandler.getRotation(() -> labelStyleDescription.getRotationProvider().apply(variableManager)), LabelAppearanceHandler.ROTATION, newCustomizedStyleProperties);
 
         List<String> iconURL = labelStyleDescription.getIconURLProvider().apply(variableManager);
         String maxWidth = labelStyleDescription.getMaxWidthProvider().apply(variableManager);
@@ -126,6 +81,15 @@ public class LabelStyleComponentProvider {
                 .borderStyle(borderLineStyle)
                 .maxWidth(maxWidth)
                 .visibility(visibility)
+                .rotation(rotation)
                 .build();
     }
+
+    private <T> T getAppearanceValue(LabelAppearanceProperty<T> appearance, String property, Set<String> newCustomizedStyleProperties) {
+        if (appearance.customized()) {
+            newCustomizedStyleProperties.add(property);
+        }
+        return appearance.value();
+    }
+
 }
