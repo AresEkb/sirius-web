@@ -21,7 +21,9 @@ import {
   useStoreApi,
   XYPosition,
 } from '@xyflow/react';
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
+import { NodeTypeContext } from '../../contexts/NodeContext';
+import { NodeTypeContextValue } from '../../contexts/NodeContext.types';
 import { useStore } from '../../representation/useStore';
 import { BorderNodePosition, EdgeData, NodeData } from '../DiagramRenderer.types';
 import { getBorderNodeExtent } from '../layout/layoutBorderNodes';
@@ -227,22 +229,47 @@ const constrainFreeFormChildMoveChanges = (
   return freeFormContainChanges;
 };
 
-const applyMoveToBorderNodes = (resizedNode: Node<NodeData>, nodes: Node<NodeData>[], change: NodeDimensionChange) => {
+const applyMoveToBorderNodes = (
+  resizedNode: Node<NodeData>,
+  nodes: Node<NodeData>[],
+  change: NodeDimensionChange,
+  calculateCustomNodeBorderNodePosition?: (
+    node: Node<NodeData>,
+    borderNode: XYPosition & Dimensions,
+    isDragging: boolean
+  ) => XYPosition
+) => {
   const newChanges: NodeChange<Node<NodeData>>[] = [];
   if (resizedNode.width && resizedNode.height && change.dimensions) {
+    const resizedNodeNewBounds: Node<NodeData> = {
+      ...resizedNode,
+      width: change.dimensions.width,
+      height: change.dimensions.height,
+    };
     nodes
       .filter((node) => node.data.isBorderNode)
       .forEach((node) => {
         if (node.parentId === resizedNode.id) {
-          node.extent = getBorderNodeExtent(
-            {
-              ...resizedNode,
-              width: change.dimensions?.width ?? 0,
-              height: change.dimensions?.height ?? 0,
-            },
-            node
-          );
-          if (node.data.borderNodePosition === BorderNodePosition.EAST) {
+          node.extent = getBorderNodeExtent(resizedNodeNewBounds, node);
+          if (calculateCustomNodeBorderNodePosition) {
+            // The kind of the node being resized places the nodes on its borders itself, so they
+            // follow the size it is given while it is being resized the same way they do once the
+            // next full layout arrives.
+            newChanges.push({
+              id: node.id,
+              type: 'position',
+              position: calculateCustomNodeBorderNodePosition(
+                resizedNodeNewBounds,
+                {
+                  x: node.position.x,
+                  y: node.position.y,
+                  width: node.width ?? 0,
+                  height: node.height ?? 0,
+                },
+                true
+              ),
+            });
+          } else if (node.data.borderNodePosition === BorderNodePosition.EAST) {
             const eastBorderNodePositionX = (change.dimensions?.width ?? 0) - borderNodeOffset;
             newChanges.push({
               id: node.id,
@@ -335,6 +362,7 @@ const createFreeFormChildMoveChangesAfterResize = (
 export const useResizeChange = (): UseResizeChangeValue => {
   const { getNodes } = useStore();
   const store = useStoreApi<Node<NodeData>, Edge<EdgeData>>();
+  const { nodeLayoutHandlers } = useContext<NodeTypeContextValue>(NodeTypeContext);
 
   const transformResizeNodeChanges = useCallback(
     (changes: NodeChange<Node<NodeData>>[]): NodeChange<Node<NodeData>>[] => {
@@ -347,13 +375,47 @@ export const useResizeChange = (): UseResizeChangeValue => {
         if (isResizing(currentChange)) {
           const resizedNode = nodes.find((node) => currentChange.id === node.id);
           if (resizedNode) {
+            const nodeLayoutHandler = nodeLayoutHandlers.find((handler) => handler.canHandle(resizedNode));
             newChildNodeChanges.push(...applyResizeToListContain(resizedNode, nodes, currentChange));
-            newBorderNodeMoveChanges.push(...applyMoveToBorderNodes(resizedNode, nodes, currentChange));
+            newBorderNodeMoveChanges.push(
+              ...applyMoveToBorderNodes(
+                resizedNode,
+                nodes,
+                currentChange,
+                nodeLayoutHandler?.calculateCustomNodeBorderNodePosition?.bind(nodeLayoutHandler)
+              )
+            );
             newChildNodeChanges.push(...applyMoveToListChild(resizedNode, nodes, currentChange, zoom));
             const isCurrentResizedNodeNotMoved =
               changes.filter((change) => isMove(change) && change.id === resizedNode.id).length === 0;
             if (isCurrentResizedNodeNotMoved) {
               newChildNodeChanges.push(...createFreeFormChildMoveChangesAfterResize(resizedNode, nodes, currentChange));
+            }
+            if (nodeLayoutHandler?.transformResizeChange) {
+              // A leading-edge resize (top or left) also moves the node's origin,
+              // so its companion position change rides in the same batch. Passing
+              // it lets the handler tell a leading-edge drag from a trailing one.
+              const companionMove = changes.find((change) => isMove(change) && change.id === currentChange.id) as
+                | NodePositionChange
+                | undefined;
+              newChildNodeChanges.push(
+                ...nodeLayoutHandler.transformResizeChange(resizedNode, nodes, currentChange, companionMove)
+              );
+            }
+          }
+        }
+        if (isResizeFinished(currentChange)) {
+          // Letting go of a resize is reported on its own: a size the resize control
+          // accumulated, with no origin beside it. The node kind's layout handler is
+          // given it too, so that a kind whose drag lays out more than the node being
+          // resized can settle what it laid out - hold the neighbourhood to the sizes
+          // the drag gave it, rather than letting this last raw size land on the one
+          // node react-flow reports and undo them.
+          const resizedNode = getNodes().find((node) => currentChange.id === node.id);
+          if (resizedNode) {
+            const nodeLayoutHandler = nodeLayoutHandlers.find((handler) => handler.canHandle(resizedNode));
+            if (nodeLayoutHandler?.transformResizeChange) {
+              newChildNodeChanges.push(...nodeLayoutHandler.transformResizeChange(resizedNode, nodes, currentChange));
             }
           }
         }
@@ -390,7 +452,7 @@ export const useResizeChange = (): UseResizeChangeValue => {
       });
       return [...newBorderNodeMoveChanges, ...updatedChanges, ...newChildNodeChanges];
     },
-    [getNodes]
+    [getNodes, nodeLayoutHandlers]
   );
 
   const applyResizeByUserState = (
