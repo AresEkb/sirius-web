@@ -207,7 +207,7 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
   ): void {
     contentChildren.forEach((child, index) => {
       const previousChild = previousNodesById.get(child.id);
-      const previousChildPosition = computePreviousPosition(previousChild, child);
+      const previousChildPosition = computePreviousPosition(previousChild, child, [...previousNodesById.values()]);
       const createdChild = newlyAddedNodes.find((candidate) => candidate.id === child.id);
       let x: number;
       if (createdChild) {
@@ -231,7 +231,7 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
   ): void {
     contentChildren.forEach((child) => {
       const previousNode = previousNodesById.get(child.id);
-      const previousPosition = computePreviousPosition(previousNode, child);
+      const previousPosition = computePreviousPosition(previousNode, child, [...previousNodesById.values()]);
       const createdNode = newlyAddedNodes.find((n) => n.id === child.id);
 
       if (!!createdNode) {
