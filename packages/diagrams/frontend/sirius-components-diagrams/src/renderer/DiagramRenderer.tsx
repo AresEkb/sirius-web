@@ -11,6 +11,7 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
+import { applyPreviousDiagramNodeLayout } from './layout/applyPreviousDiagramNodeLayout';
 import { useData } from '@eclipse-sirius/sirius-components-core';
 import { usePalette } from '@eclipse-sirius/sirius-components-palette';
 import {
@@ -155,7 +156,8 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
       const currentNode = getNode(convertedNode.id);
       if (
         currentNode &&
-        (convertedNode.position.x !== currentNode.position.x ||
+        (convertedNode.parentId !== currentNode.parentId ||
+          convertedNode.position.x !== currentNode.position.x ||
           convertedNode.position.y !== currentNode.position.y ||
           convertedNode.width !== currentNode.width ||
           convertedNode.height !== currentNode.height ||
@@ -206,18 +208,11 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
       };
 
       // If we're refreshing the diagram because of an undo/redo operation we need to update the previous diagram with nodeLayoutData before performing the layout
-      previousDiagram.nodes = previousDiagram.nodes.map((previousNode) => {
-        const nodeLayoutData = diagramRefreshedEventPayload.diagram.layoutData.nodeLayoutData.find(
-          (layoutData) => layoutData.id === previousNode.id
-        );
-        if (nodeLayoutData) {
-          previousNode.position.x = nodeLayoutData.position.x;
-          previousNode.position.y = nodeLayoutData.position.y;
-          previousNode.width = nodeLayoutData.size.width;
-          previousNode.height = nodeLayoutData.size.height;
-        }
-        return previousNode;
-      });
+      previousDiagram.nodes = applyPreviousDiagramNodeLayout(
+        nodes,
+        convertedDiagram.nodes,
+        diagram.layoutData.nodeLayoutData
+      );
 
       layout(
         previousDiagram,
