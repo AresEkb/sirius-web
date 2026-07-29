@@ -53,7 +53,7 @@ export const DeleteToolContribution = ({ onInvoked, searchedValue }: PaletteTool
 
   const deleteTreeItem = () => handleDelete(editingContextId, treeId, item);
 
-  if (!item.deletable) {
+  if (!item?.deletable) {
     return null;
   }
 
