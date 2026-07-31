@@ -33,6 +33,8 @@ public class FlowIdentifier {
 
     public static final String FLOW_COMPOSITE_PROCESSOR_1 = "aac30ae6-05b1-4e98-9e97-e3b440d43e17";
 
+    public static final String FLOW_COMPOSITE_PROCESSOR_1_NODE = "655fe01a-0a64-3b6f-91d6-1eff88b11dbf";
+
     public static final String FLOW_EDGE_DATA_FLOW_1 = "2415b5f8-c769-3999-ada1-c4d07e629e83";
 
     public static final String FLOW_EDGE_DATA_FLOW_2 = "f2bab5c4-7e0b-3c1e-b224-b1172e445a53";
