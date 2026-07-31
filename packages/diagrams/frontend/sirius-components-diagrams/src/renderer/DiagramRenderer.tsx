@@ -275,7 +275,9 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
   const { layoutOnBoundsChange } = useLayoutOnBoundsChange();
   const { filterReadOnlyChanges } = useFilterReadOnlyChanges();
   const { horizontalHelperLine, verticalHelperLine, applyHelperLines, resetHelperLines } = useHelperLines();
-  const { onSelectionChange, selectedElementsIds } = useDiagramSelection();
+  const { onSelectionChange, onSelectionStart, onSelectionEnd, selectedElementsIds } = useDiagramSelection(
+    diagramRefreshedEventPayload.diagram.targetObjectId
+  );
 
   const handleNodesChange: OnNodesChange<Node<NodeData>> = useCallback(
     (changes: NodeChange<Node<NodeData>>[]) => {
@@ -399,9 +401,15 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
     onNodeMouseLeave: onNodeMouseLeave,
     onEdgeMouseEnter: onEdgeMouseEnter,
     onEdgeMouseLeave: onEdgeMouseLeave,
-    onSelectionStart: onRectangleSelectionStart,
-    onSelectionEnd: onRectangleSelectionEnd,
     onSelectionChange: onSelectionChange,
+    onSelectionStart: (event) => {
+      onRectangleSelectionStart(event);
+      onSelectionStart();
+    },
+    onSelectionEnd: () => {
+      onRectangleSelectionEnd();
+      onSelectionEnd();
+    },
     selectionMode: SelectionMode.Partial,
     maxZoom: 40,
     minZoom: 0.1,

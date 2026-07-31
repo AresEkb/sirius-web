@@ -16,5 +16,7 @@ import { EdgeData, NodeData } from '../DiagramRenderer.types';
 
 export interface UseDiagramSelectionValue {
   onSelectionChange: OnSelectionChangeFunc<Node<NodeData>, Edge<EdgeData>>;
+  onSelectionStart: () => void;
+  onSelectionEnd: () => void;
   selectedElementsIds: string[];
 }
