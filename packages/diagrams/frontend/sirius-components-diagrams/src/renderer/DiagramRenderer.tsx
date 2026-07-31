@@ -88,6 +88,7 @@ import { useLastElementSelectedChange } from './selection/useLastElementSelected
 import { useOnClickElement } from './selection/useOnClickElement';
 import { usePostToolSelection } from './selection/usePostToolSelection';
 import { useRectangleSelection } from './selection/useRectangleSelection';
+import { useSelectAll } from './selection/useSelectAll';
 import { SnapToGridContext } from './snap-to-grid/SnapToGridContext';
 import { SnapToGridContextValue } from './snap-to-grid/SnapToGridContext.types';
 import { DiagramToolbar } from './toolbar/DiagramToolbar';
@@ -346,7 +347,10 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
     [onEdgesChange]
   );
 
+  const { onSelectAll } = useSelectAll();
+
   const onKeyDown = useCallback((event: React.KeyboardEvent<Element>) => {
+    onSelectAll(event);
     onDirectEdit(event);
     onKeyBinding(event);
   }, []);
