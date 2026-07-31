@@ -275,7 +275,7 @@ public class PaletteControllerTests extends AbstractIntegrationTests {
                         FlowIdentifier.FLOW_EDGE_DATA_FLOW_1,
                         FlowIdentifier.FLOW_EDGE_DATA_FLOW_2,
                         FlowIdentifier.FLOW_DATA_SOURCE_1,
-                        FlowIdentifier.FLOW_COMPOSITE_PROCESSOR_1
+                        FlowIdentifier.FLOW_COMPOSITE_PROCESSOR_1_NODE
                 )
         );
         var result = this.paletteQueryRunner.run(variables);
