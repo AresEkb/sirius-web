@@ -37,7 +37,7 @@ import {
 } from './MarkdownRenderer.types';
 import { ToolbarPlugin } from './ToolbarPlugin';
 
-const ContentEditable = ({ readOnly }: ContentEditableProps): React.JSX.Element => {
+const ContentEditable = ({ ariaLabelledBy, readOnly }: ContentEditableProps): React.JSX.Element => {
   const [editor] = useLexicalComposerContext();
   const ref = useCallback(
     (rootElement: null | HTMLElement) => {
@@ -45,7 +45,7 @@ const ContentEditable = ({ readOnly }: ContentEditableProps): React.JSX.Element 
     },
     [editor]
   );
-  return <div ref={ref} contentEditable={!readOnly} spellCheck={false}></div>;
+  return <div ref={ref} aria-labelledby={ariaLabelledBy} contentEditable={!readOnly} spellCheck={false}></div>;
 };
 
 const UpdateValuePlugin = ({ markdownText }: UpdateValuePluginProps): React.JSX.Element | null => {
@@ -218,7 +218,7 @@ const useMarkdownRendererStyles = makeStyles()((theme) => ({
   },
 }));
 
-export const MarkdownRenderer = ({ value, placeholder, readOnly, onBlur }: MarkdownRendererProps) => {
+export const MarkdownRenderer = ({ ariaLabelledBy, value, placeholder, readOnly, onBlur }: MarkdownRendererProps) => {
   const { classes } = useMarkdownRendererStyles();
   const theme = {
     placeholder: classes.editorPlaceholder,
@@ -264,7 +264,7 @@ export const MarkdownRenderer = ({ value, placeholder, readOnly, onBlur }: Markd
           {!readOnly ? <LinkEditorPlugin /> : null}
           <ListPlugin />
           <RichTextPlugin
-            contentEditable={<ContentEditable readOnly={readOnly} />}
+            contentEditable={<ContentEditable ariaLabelledBy={ariaLabelledBy} readOnly={readOnly} />}
             placeholder={<div className={classes.editorPlaceholder}>{placeholder}</div>}
             ErrorBoundary={LexicalErrorBoundary}
           />

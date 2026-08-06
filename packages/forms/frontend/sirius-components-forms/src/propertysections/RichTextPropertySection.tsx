@@ -21,6 +21,7 @@ import { PropertySectionComponent, PropertySectionComponentProps } from '../form
 import { GQLRichText } from '../form/FormEventFragments.types';
 import { LoadingIndicator } from './LoadingIndicator';
 import { PropertySectionLabel } from './PropertySectionLabel';
+import { getWidgetLabelId } from './widgetIdentifiers';
 import {
   GQLEditRichTextInput,
   GQLEditRichTextMutationData,
@@ -120,6 +121,7 @@ export const RichTextPropertySection: PropertySectionComponent<GQLRichText> = ({
       </div>
       <div data-testid={widget.label}>
         <MarkdownRenderer
+          ariaLabelledBy={getWidgetLabelId(widget)}
           value={widget.stringValue}
           placeholder={widget.label}
           onBlur={onBlur}

@@ -12,6 +12,7 @@
  *******************************************************************************/
 
 export interface MarkdownRendererProps {
+  ariaLabelledBy?: string;
   value: string;
   placeholder: string;
   readOnly: boolean;
@@ -19,6 +20,7 @@ export interface MarkdownRendererProps {
 }
 
 export interface ContentEditableProps {
+  ariaLabelledBy?: string;
   readOnly: boolean;
 }
 
