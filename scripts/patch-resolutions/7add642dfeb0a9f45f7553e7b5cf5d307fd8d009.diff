@@ -1,0 +1,22 @@
+--- preimage
++++ postimage
+@@ -593 +593,2 @@
+-<<<<<<<
++  const { onSelectAll } = useSelectAll();
++
+@@ -608,0 +610 @@
++      onSelectAll(event);
+@@ -612,11 +614,2 @@
+-    [readOnly, onDirectEdit, onKeyBinding]
+-  );
+-=======
+-  const { onSelectAll } = useSelectAll();
+-
+-  const onKeyDown = useCallback((event: React.KeyboardEvent<Element>) => {
+-    onSelectAll(event);
+-    onDirectEdit(event);
+-    onKeyBinding(event);
+-  }, []);
+->>>>>>>
++    [readOnly, onSelectAll, onDirectEdit, onKeyBinding]
++  );

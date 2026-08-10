@@ -1,0 +1,14 @@
+--- preimage
++++ postimage
+@@ -161,2 +161 @@
+-<<<<<<<
+-  const sourcePosition =
++  let sourcePosition =
+@@ -164 +163 @@
+-  const targetPosition =
++  let targetPosition =
+@@ -166,4 +164,0 @@
+-=======
+-  let sourcePosition = sourceHandle.position;
+-  let targetPosition = targetHandle.position;
+->>>>>>>

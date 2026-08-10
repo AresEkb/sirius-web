@@ -1,0 +1,37 @@
+--- preimage
++++ postimage
+@@ -14,4 +14 @@
+-<<<<<<<
+-import { ServerContext, ServerContextValue, useData } from '@eclipse-sirius/sirius-components-core';
+-=======
+-import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
++import { ServerContext, ServerContextValue, useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+@@ -20,2 +17,5 @@
+-import { isBoundsGestureChange, reclipEdgesOnBoundsChange, toRouteNodes } from './edge/rectilinear-edge/reclipEdgesOnBoundsChange';
+->>>>>>>
++import {
++  isBoundsGestureChange,
++  reclipEdgesOnBoundsChange,
++  toRouteNodes,
++} from './edge/rectilinear-edge/reclipEdgesOnBoundsChange';
+@@ -87,4 +86,0 @@
+-<<<<<<<
+-import { measureMissingEdgeLabels } from './layout/measureMissingEdgeLabels';
+-import { useLayout } from './layout/useLayout';
+-=======
+@@ -93 +89 @@
+->>>>>>>
++import { measureMissingEdgeLabels } from './layout/measureMissingEdgeLabels';
+@@ -125 +121 @@
+-<<<<<<<
++  const { navigateOnActivation } = useContext<DiagramNavigationContextValue>(DiagramNavigationContext);
+@@ -127,3 +122,0 @@
+-=======
+-  const { navigateOnActivation } = useContext<DiagramNavigationContextValue>(DiagramNavigationContext);
+->>>>>>>
+@@ -231 +223,0 @@
+-<<<<<<<
+@@ -236 +227,0 @@
+-=======
+@@ -238 +228,0 @@
+->>>>>>>

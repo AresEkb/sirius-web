@@ -1,0 +1,39 @@
+--- preimage
++++ postimage
+@@ -77,12 +77,8 @@
+ import { useFilterReadOnlyChanges } from './layout-events/useFilterReadOnlyChanges';
+ import { useLayoutOnBoundsChange } from './layout-events/useLayoutOnBoundsChange';
+ import { RawDiagram } from './layout/layout.types';
+-<<<<<<<
++import { useDiagramRefreshGuard } from './useDiagramRefreshGuard';
+ import { hasManualCreationPosition, useLayout } from './layout/useLayout';
+-=======
+-import { useDiagramRefreshGuard } from './useDiagramRefreshGuard';
+-import { useLayout } from './layout/useLayout';
+->>>>>>>
+ import { useSynchronizeLayoutData } from './layout/useSynchronizeLayoutData';
+ import { MiniMapContext } from './mini-map/MiniMapContext';
+ import { MiniMapContextValue } from './mini-map/MiniMapContext.types';
+@@ -345,7 +341,6 @@
+         };
+       });
+ 
+-<<<<<<<
+       // Reconcile a semantic element that kept its identity but got a new node
+       // id. A type change (morph) gives the element a new node description, and
+       // a reparent gives it a new parent; both change the derived node id while
+@@ -394,14 +389,12 @@
+         previousDiagram.nodes = [...previousDiagram.nodes, ...carriedOverPreviousNodes];
+       }
+ 
+-=======
+       const manuallyPositionedCreation = hasManualCreationPosition(
+         previousDiagram,
+         convertedDiagram,
+         diagramRefreshedEventPayload.referencePosition,
+         diagramDescription.layoutOption
+       );
+->>>>>>>
+       layout(
+         previousDiagram,
+         convertedDiagram,

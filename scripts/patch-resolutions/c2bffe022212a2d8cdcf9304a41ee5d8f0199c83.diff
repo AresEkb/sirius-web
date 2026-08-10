@@ -1,0 +1,17 @@
+--- preimage
++++ postimage
+@@ -24,2 +24 @@
+-<<<<<<<
+-import { useCallback, useContext } from 'react';
++import { useCallback, useContext, useRef } from 'react';
+@@ -28,3 +26,0 @@
+-=======
+-import { useCallback, useRef } from 'react';
+->>>>>>>
+@@ -401 +397 @@
+-<<<<<<<
++  const { nodeLayoutHandlers } = useContext<NodeTypeContextValue>(NodeTypeContext);
+@@ -403,3 +398,0 @@
+-=======
+-  const { nodeLayoutHandlers } = useContext<NodeTypeContextValue>(NodeTypeContext);
+->>>>>>>

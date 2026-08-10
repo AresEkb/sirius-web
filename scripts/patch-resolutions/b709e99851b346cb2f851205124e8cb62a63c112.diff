@@ -1,0 +1,14 @@
+--- preimage
++++ postimage
+@@ -14,8 +13,0 @@
+-<<<<<<<
+-import {
+-  isBoundsGestureChange,
+-  reclipEdgesOnBoundsChange,
+-  toRouteNodes,
+-} from './edge/rectilinear-edge/reclipEdgesOnBoundsChange';
+-import { useData } from '@eclipse-sirius/sirius-components-core';
+-=======
+@@ -25 +17 @@
+->>>>>>>
++import { isBoundsGestureChange, reclipEdgesOnBoundsChange, toRouteNodes } from './edge/rectilinear-edge/reclipEdgesOnBoundsChange';

@@ -1,0 +1,11 @@
+--- preimage
++++ postimage
+@@ -141,4 +140,0 @@
+-<<<<<<<
+-    const handleKeyDown = (event) => {
+-      if (event.code === 'ArrowUp') {
+-=======
+@@ -147,2 +143 @@
+-      if (event.key === 'ArrowUp') {
+->>>>>>>
++      if (event.code === 'ArrowUp') {
