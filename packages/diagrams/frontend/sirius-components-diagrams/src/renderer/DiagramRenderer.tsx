@@ -73,6 +73,7 @@ import { useDiagramKeyBinding } from './key-binding/useDiagramKeyBinding';
 import { useFilterReadOnlyChanges } from './layout-events/useFilterReadOnlyChanges';
 import { useLayoutOnBoundsChange } from './layout-events/useLayoutOnBoundsChange';
 import { RawDiagram } from './layout/layout.types';
+import { useDiagramRefreshGuard } from './useDiagramRefreshGuard';
 import { useLayout } from './layout/useLayout';
 import { useSynchronizeLayoutData } from './layout/useSynchronizeLayoutData';
 import { MiniMapContext } from './mini-map/MiniMapContext';
@@ -114,6 +115,7 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
 
   const ref = useRef<HTMLDivElement | null>(null);
   const { layout } = useLayout();
+  const { canApplyLayout, beginRefresh } = useDiagramRefreshGuard();
   const { synchronizeLayoutData } = useSynchronizeLayoutData();
   const { onConnectEnd } = useConnector();
   const { onReconnectEdgeStart, reconnectEdge, onReconnectEdgeEnd } = useReconnectEdge();
@@ -137,6 +139,10 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
   useEffect(() => {
     cancelDrag();
     const { diagram, cause, referencePosition } = diagramRefreshedEventPayload;
+    // A layout echo may still describe the snapshot preceding a semantic refresh.
+    if (cause === 'layout' && !canApplyLayout(diagramRefreshedEventPayload.id)) {
+      return;
+    }
 
     const convertedDiagram: Diagram = convertDiagram(
       diagram,
@@ -200,6 +206,7 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
         });
       });
     } else if (cause === 'refresh') {
+      const completeRefresh = beginRefresh(diagramRefreshedEventPayload.id);
       const previousDiagram: RawDiagram = {
         nodes,
         edges,
@@ -225,6 +232,9 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
         diagramRefreshedEventPayload.referencePosition,
         diagramDescription.arrangeLayoutDirection,
         (laidOutDiagram) => {
+          if (!completeRefresh()) {
+            return;
+          }
           laidOutDiagram.nodes = laidOutDiagram.nodes.map((node) => {
             if (nodeLookup.get(node.id)) {
               return {
