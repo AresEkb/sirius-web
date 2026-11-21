@@ -18,7 +18,7 @@ import { NodeTypeContext } from '../../contexts/NodeContext';
 import { NodeTypeContextValue } from '../../contexts/NodeContext.types';
 import { useDiagramDescription } from '../../contexts/useDiagramDescription';
 import { GQLReferencePosition } from '../../graphql/subscription/diagramEventSubscription.types';
-import { GQLArrangeLayoutDirection } from '../../representation/DiagramRepresentation.types';
+import { GQLArrangeLayoutDirection, GQLDiagramLayoutOption } from '../../representation/DiagramRepresentation.types';
 import { EdgeData, NodeData } from '../DiagramRenderer.types';
 import { useLayoutConfigurations } from './arrange-all/useLayoutConfigurations';
 import { useElkLayout } from './elk/useElkLayout';
@@ -48,6 +48,30 @@ const initialState: UseLayoutState = {
 const isHandleReferencePosition = (causedBy: string) =>
   causedBy === 'InvokeSingleClickOnTwoDiagramElementsToolInput' || causedBy === 'ReconnectEdgeInput';
 
+export const hasManualCreationPosition = (
+  previousDiagram: RawDiagram | null,
+  diagram: RawDiagram,
+  referencePosition: GQLReferencePosition | null,
+  layoutOption: GQLDiagramLayoutOption | undefined
+): boolean => {
+  if (
+    layoutOption !== 'AUTO_UNTIL_MANUAL' ||
+    !referencePosition ||
+    isHandleReferencePosition(referencePosition.causedBy) ||
+    referencePosition.positions.length === 0 ||
+    !referencePosition.positions.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))
+  ) {
+    return false;
+  }
+  const previousIds = new Set(previousDiagram?.nodes.map((node) => node.id));
+  const reference = diagram.nodes.find((node) => node.id === referencePosition.parentId);
+  return diagram.nodes.some(
+    (node) =>
+      !previousIds.has(node.id) &&
+      (reference ? reference.parentId === node.parentId || reference.id === node.parentId : !node.parentId)
+  );
+};
+
 export const useLayout = (): UseLayoutValue => {
   const { httpOrigin } = useContext<ServerContextValue>(ServerContext);
   const { nodeLayoutHandlers } = useContext<NodeTypeContextValue>(NodeTypeContext);
@@ -71,7 +95,9 @@ export const useLayout = (): UseLayoutValue => {
     callback: (laidoutDiagram: RawDiagram) => void
   ) => {
     if (state.currentStep === 'INITIAL_STEP') {
-      let processedReferencePosition: GQLReferencePosition | null = referencePosition;
+      const processedReferencePosition = referencePosition
+        ? { ...referencePosition, positions: referencePosition.positions.map((position) => ({ ...position })) }
+        : null;
       if (processedReferencePosition && !isHandleReferencePosition(processedReferencePosition.causedBy)) {
         let parentNode = reactFlowInstance.getNode(processedReferencePosition.parentId ?? '');
         while (parentNode) {
@@ -112,7 +138,16 @@ export const useLayout = (): UseLayoutValue => {
       }
       const labelMeasurer = createInsideLabelMeasurer(state.hiddenContainer);
       prepareLayoutLabels(state.previousDiagram, state.diagramToLayout);
-      if (shouldAutoLayout && layoutConfigurations?.[0]) {
+      if (
+        shouldAutoLayout &&
+        layoutConfigurations?.[0] &&
+        !hasManualCreationPosition(
+          state.previousDiagram,
+          state.diagramToLayout,
+          state.referencePosition,
+          diagramDescription?.layoutOption
+        )
+      ) {
         prepareListNodeLayout(state.previousDiagram, state.diagramToLayout, labelMeasurer);
         const postLaidoutDiagram = layout(
           { nodes: state.diagramToLayout.nodes, edges: state.diagramToLayout.edges },
