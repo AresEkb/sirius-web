@@ -16,13 +16,19 @@ import { useMemo } from 'react';
 import { useConnectorPalette } from './context/useConnectorPalette';
 import { UseConnectorEdgeStyleValue } from './useConnectorEdgeStyle.types';
 
-export const useConnectorEdgeStyle = (descriptionId: string, isHovered: boolean): UseConnectorEdgeStyleValue => {
+export const useConnectorEdgeStyle = (
+  descriptionId: string,
+  isHovered: boolean,
+  edgeId?: string
+): UseConnectorEdgeStyleValue => {
   const theme = useTheme();
-  const { candidateDescriptionIds, isConnectionInProgress } = useConnectorPalette();
+  const { candidateDescriptionIds, candidateElementIds, isConnectionInProgress } = useConnectorPalette();
 
   const style: React.CSSProperties = {};
   if (isConnectionInProgress) {
-    const isConnectionCompatibleNode = candidateDescriptionIds.includes(descriptionId);
+    const isConnectionCompatibleNode = candidateElementIds
+      ? candidateElementIds.includes(edgeId ?? '')
+      : candidateDescriptionIds.includes(descriptionId);
 
     if (isConnectionCompatibleNode) {
       if (isHovered) {
@@ -37,7 +43,10 @@ export const useConnectorEdgeStyle = (descriptionId: string, isHovered: boolean)
     }
   }
 
-  const memoizedStyle = useMemo(() => style, [candidateDescriptionIds.join('-'), isConnectionInProgress, isHovered]);
+  const memoizedStyle = useMemo(
+    () => style,
+    [candidateDescriptionIds, candidateElementIds, edgeId, isConnectionInProgress, isHovered]
+  );
 
   return { style: memoizedStyle };
 };
