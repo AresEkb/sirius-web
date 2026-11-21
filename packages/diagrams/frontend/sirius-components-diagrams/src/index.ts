@@ -75,7 +75,12 @@ export type { UseElkLayoutValue } from './renderer/layout/elk/useElkLayout.types
 export { getNodeBorderWidth } from './renderer/layout/getNodeBorderWidth';
 export type { ForcedDimensions, LabelSize, RawDiagram } from './renderer/layout/layout.types';
 export * from './renderer/layout/layoutBorderNodes';
-export type { ILayoutEngine, INodeLayoutHandler } from './renderer/layout/LayoutEngine.types';
+export type {
+  FloatingEdgeEndpointContext,
+  FloatingEdgeEndpointResolution,
+  ILayoutEngine,
+  INodeLayoutHandler,
+} from './renderer/layout/LayoutEngine.types';
 export * from './renderer/layout/layoutNode';
 export { defaultHeight, defaultWidth } from './renderer/layout/layoutParams';
 export { updateInsideLabelSize } from './renderer/layout/updateInsideLabelSize';
