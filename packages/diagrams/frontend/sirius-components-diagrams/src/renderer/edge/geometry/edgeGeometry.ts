@@ -150,10 +150,8 @@ export const moveBendingPoint = (edgeDragData: EdgeDragData, eventData: XYPositi
 };
 
 export const moveTemporaryLine = (edgeDragData: EdgeDragData, eventData: XYPosition): EdgeDragData => {
-  const { source, target, localBendingPoints, isSourceSegment, isTargetSegment } = calculateTemporaryLines(
-    edgeDragData,
-    eventData
-  );
+  const { source, target, localBendingPoints, isSourceSegment, isTargetSegment, middleBendingPoints } =
+    calculateTemporaryLines(edgeDragData, eventData);
   return {
     ...edgeDragData,
     isSourceSegment,
@@ -163,7 +161,7 @@ export const moveTemporaryLine = (edgeDragData: EdgeDragData, eventData: XYPosit
       target,
       localBendingPoints,
       edgeDragData.originalGeometry.customEdge,
-      edgeDragData.middleBendingPoints,
+      middleBendingPoints,
       true
     ),
   };

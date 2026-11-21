@@ -11,140 +11,110 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
-import { Position, XYPosition } from '@xyflow/react';
+import { InternalNode, Node, XYPosition } from '@xyflow/react';
+import { NodeData } from '../../DiagramRenderer.types';
 import {
   BendingPointsCalculationInput,
   BendingPointsCalculationValue,
   BendPointData,
 } from './BendingPointsCalculation.types';
-import {
-  determineSegmentAxis,
-  generateNewBendPointOnSegment,
-  generateNewHandlePoint,
-  getMiddlePoint,
-  isOutOfLines,
-} from './RectilinearEdgeCalculation';
+import { determineSegmentAxis, getMiddlePoint, isOutOfLines } from './RectilinearEdgeCalculation';
+import { clipSegmentRoute, projectToNodeBounds } from './SegmentRoute';
 import { MiddlePoint } from './TemporaryLinesCalculation.types';
 
 export const calculateTemporaryLines = (
   edgeDragData: BendingPointsCalculationInput,
   eventData: XYPosition
-): BendingPointsCalculationValue => {
+): BendingPointsCalculationValue & { middleBendingPoints: MiddlePoint[] } => {
   const { originalGeometry, index, direction } = edgeDragData;
-  const {
-    bendingPoints: originalBendingPoints,
-    sourceNode,
-    targetNode,
-    sourcePosition,
-    targetPosition,
-  } = originalGeometry;
-  let source = { ...originalGeometry.source };
-  let target = { ...originalGeometry.target };
-  let isSourceSegment = edgeDragData.isSourceSegment;
-  let isTargetSegment = edgeDragData.isTargetSegment;
-  const newPoints = [...originalBendingPoints.map((bendingPoint, index) => ({ ...bendingPoint, pathOrder: index }))];
-  const currentPoint = newPoints[index];
+  const { sourceNode, targetNode } = originalGeometry;
+  const initial = [originalGeometry.source, ...originalGeometry.bendingPoints, originalGeometry.target];
+  const first = initial[index];
+  const second = initial[index + 1];
+  const unchanged = {
+    source: originalGeometry.source,
+    target: originalGeometry.target,
+    localBendingPoints: originalGeometry.bendingPoints.map((point, pathOrder) => ({ ...point, pathOrder })),
+    isSourceSegment: false,
+    isTargetSegment: false,
+    middleBendingPoints: computeMiddlePoints(
+      originalGeometry.bendingPoints.map((point, pathOrder) => ({ ...point, pathOrder })),
+      originalGeometry.source,
+      originalGeometry.target
+    ),
+  };
+  if (!first || !second) return unchanged;
+  let route = initial.map((point) => ({ ...point }));
+  route[0] = projectToNodeBounds(route[0]!, sourceNode);
+  route[route.length - 1] = projectToNodeBounds(route[route.length - 1]!, targetNode);
+  const coordinate = direction === 'x' ? 'y' : 'x';
+  let mergeIndex = -1;
+  let nearestDistance = 10;
+  for (let i = 0; i < initial.length - 1; i++) {
+    if (Math.abs(i - index) <= 1) {
+      continue;
+    }
+    const a = initial[i]!;
+    const b = initial[i + 1]!;
+    if (a[coordinate] !== b[coordinate] || a[direction] === b[direction]) {
+      continue;
+    }
+    const distance = Math.abs(a[coordinate] - eventData[coordinate]);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      mergeIndex = i;
+    }
+  }
+  if (mergeIndex >= 0) {
+    route[mergeIndex]![coordinate] = eventData[coordinate];
+    route[mergeIndex + 1]![coordinate] = eventData[coordinate];
+  }
+  route[index]![coordinate] = eventData[coordinate];
+  route[index + 1]![coordinate] = eventData[coordinate];
+
+  const centerTerminal = (point: XYPosition, node: InternalNode<Node<NodeData>>) => {
+    if (node.width && node.height && isOutOfLines(eventData.x, eventData.y, direction, node)) {
+      point[direction] =
+        node.internals.positionAbsolute[direction] + (direction === 'x' ? node.width : node.height) / 2;
+    }
+  };
   if (index === 0) {
-    if (currentPoint) {
-      if (direction === 'x') {
-        currentPoint.y = eventData.y;
-      } else if (direction === 'y') {
-        currentPoint.x = eventData.x;
-      }
-    }
-    if (isOutOfLines(eventData.x, eventData.y, direction, sourceNode)) {
-      const newPoint = generateNewBendPointOnSegment(
-        eventData.x,
-        eventData.y,
-        direction,
-        sourceNode.internals.positionAbsolute,
-        sourcePosition,
-        sourceNode.height ?? 0,
-        sourceNode.width ?? 0,
-        0
-      );
-      if (newPoint) {
-        newPoints.forEach((point) => {
-          point.pathOrder += 1;
-        });
-        newPoints.push(newPoint);
-      }
-      const newSource: XYPosition = generateNewHandlePoint(source, eventData.x, eventData.y, direction, sourceNode);
-      source = newSource;
-    } else {
-      const newSource: XYPosition = { ...source };
-      if (direction === 'x') {
-        newSource.y = eventData.y;
-        newSource.x =
-          sourceNode.internals.positionAbsolute.x + (sourcePosition === Position.Right ? sourceNode.width ?? 0 : 0);
-      } else if (direction === 'y') {
-        newSource.x = eventData.x;
-        newSource.y =
-          sourceNode.internals.positionAbsolute.y + (sourcePosition === Position.Bottom ? sourceNode.height ?? 0 : 0);
-      }
-      source = newSource;
-      isSourceSegment = true;
-    }
+    centerTerminal(route[0]!, sourceNode);
   }
-  if (index === originalBendingPoints.length) {
-    const prevPoint = newPoints[index - 1];
-    if (prevPoint) {
-      if (direction === 'x') {
-        prevPoint.y = eventData.y;
-      } else if (direction === 'y') {
-        prevPoint.x = eventData.x;
-      }
-    }
-    if (isOutOfLines(eventData.x, eventData.y, direction, targetNode)) {
-      const newPoint = generateNewBendPointOnSegment(
-        eventData.x,
-        eventData.y,
-        direction,
-        targetNode.internals.positionAbsolute,
-        targetPosition,
-        targetNode.height ?? 0,
-        targetNode.width ?? 0,
-        index + 1
-      );
-      if (newPoint) {
-        newPoints.push(newPoint);
-      }
-      const newTarget = generateNewHandlePoint(target, eventData.x, eventData.y, direction, targetNode);
-      target = newTarget;
-    } else {
-      const newTarget: XYPosition = { ...target };
-      if (direction === 'x') {
-        newTarget.y = eventData.y;
-        newTarget.x =
-          targetNode.internals.positionAbsolute.x + (targetPosition === Position.Right ? targetNode.width ?? 0 : 0);
-      } else if (direction === 'y') {
-        newTarget.x = eventData.x;
-        newTarget.y =
-          targetNode.internals.positionAbsolute.y + (targetPosition === Position.Bottom ? targetNode.height ?? 0 : 0);
-      }
-      target = newTarget;
-      isTargetSegment = true;
-    }
+  if (index === route.length - 2) {
+    centerTerminal(route[route.length - 1]!, targetNode);
   }
-  if (index > 0 && index < originalBendingPoints.length) {
-    if (currentPoint) {
-      const prevPoint = newPoints[index - 1];
-      if (direction === 'x' && prevPoint) {
-        currentPoint.y = eventData.y;
-        prevPoint.y = eventData.y;
-      } else if (direction === 'y' && prevPoint) {
-        currentPoint.x = eventData.x;
-        prevPoint.x = eventData.x;
-      }
-    }
+  route = clipSegmentRoute(route, sourceNode, targetNode);
+  if (route.length < 2) {
+    return unchanged;
   }
 
+  // Keep the active Draggable in its original slot even after another bend disappears.
+  let active: MiddlePoint | undefined;
+  let largestOverlap = -1;
+  const lower = Math.min(first[direction], second[direction]);
+  const upper = Math.max(first[direction], second[direction]);
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1]!;
+    const b = route[i]!;
+    if (a[coordinate] === eventData[coordinate] && b[coordinate] === a[coordinate] && a[direction] !== b[direction]) {
+      const overlap =
+        Math.min(upper, Math.max(a[direction], b[direction])) - Math.max(lower, Math.min(a[direction], b[direction]));
+      if (overlap > largestOverlap) {
+        largestOverlap = overlap;
+        active = { ...getMiddlePoint(a, b), direction, segmentLength: Math.abs(a[direction] - b[direction]) };
+      }
+    }
+  }
   return {
-    source,
-    target,
-    localBendingPoints: newPoints,
-    isSourceSegment,
-    isTargetSegment,
+    source: route[0]!,
+    target: route[route.length - 1]!,
+    localBendingPoints: route.slice(1, -1).map((point, pathOrder) => ({ ...point, pathOrder })),
+    isSourceSegment: true,
+    isTargetSegment: true,
+    middleBendingPoints: unchanged.middleBendingPoints.map((point, i) =>
+      i === index && active ? active : { ...point, segmentLength: 0 }
+    ),
   };
 };
 

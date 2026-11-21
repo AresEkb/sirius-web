@@ -11,6 +11,11 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
+import {
+  isBoundsGestureChange,
+  reclipEdgesOnBoundsChange,
+  toRouteNodes,
+} from './edge/rectilinear-edge/reclipEdgesOnBoundsChange';
 import { useData } from '@eclipse-sirius/sirius-components-core';
 import { usePalette } from '@eclipse-sirius/sirius-components-palette';
 import {
@@ -273,6 +278,9 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
   const { applyCreationHandleChange } = useCreationHandleChange();
   const { applyEdgeGeometryChange } = useEdgeGeometryChange();
   const { layoutOnBoundsChange } = useLayoutOnBoundsChange();
+  const boundsGesture = useRef<{ nodes: ReturnType<typeof toRouteNodes>; edges: Map<string, Edge<EdgeData>> } | null>(
+    null
+  );
   const { filterReadOnlyChanges } = useFilterReadOnlyChanges();
   const { horizontalHelperLine, verticalHelperLine, applyHelperLines, resetHelperLines } = useHelperLines();
   const { onSelectionChange, selectedElementsIds } = useDiagramSelection();
@@ -306,16 +314,44 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
 
         let newNodes = applyNodeChanges(transformedNodeChanges, nodes);
         newNodes = applyMoveChange(transformedNodeChanges, newNodes);
-        newNodes = applyHandleChange(transformedNodeChanges, newNodes);
         newNodes = applyResizeHandleChange(transformedNodeChanges, newNodes);
+        newNodes = applyHandleChange(transformedNodeChanges, newNodes);
         newNodes = applyResizeByUserState(transformedNodeChanges, newNodes);
         newNodes = applyCreationHandleChange(transformedNodeChanges, newNodes);
 
         const previousEdges = getEdges();
-        const newEdges = applyEdgeGeometryChange(transformedNodeChanges, newNodes, previousEdges);
-        if (newEdges !== previousEdges) {
-          setEdges(newEdges);
+        const boundsChanges = transformedNodeChanges.filter(isBoundsGestureChange);
+        let nextEdges = previousEdges;
+        if (boundsChanges.length > 0) {
+          if (!boundsGesture.current) {
+            boundsGesture.current = {
+              nodes: toRouteNodes(nodes),
+              edges: new Map(nextEdges.map((edge) => [edge.id, edge])),
+            };
+          }
+          const clipped = reclipEdgesOnBoundsChange(
+            transformedNodeChanges,
+            newNodes,
+            nextEdges,
+            boundsGesture.current,
+            diagramDescription.arrangeLayoutDirection
+          );
+          newNodes = clipped.nodes;
+          if (nextEdges !== clipped.edges) {
+            nextEdges = clipped.edges;
+            setEdges(nextEdges);
+          }
+          if (
+            !boundsChanges.some(
+              (change) =>
+                (change.type === 'position' && change.dragging) || (change.type === 'dimensions' && change.resizing)
+            )
+          ) {
+            boundsGesture.current = null;
+          }
         }
+        const newEdges = applyEdgeGeometryChange(transformedNodeChanges, newNodes, nextEdges);
+        if (newEdges !== previousEdges) setEdges(newEdges);
 
         setNodes((previousNodes) => {
           return newNodes.map((newNode) => {
@@ -332,7 +368,16 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
         layoutOnBoundsChange(transformedNodeChanges, { nodes: newNodes, edges: newEdges });
       }
     },
-    [layoutOnBoundsChange, getNodes, getEdges, selectedElementsIds, nodes, applyEdgeGeometryChange, setEdges]
+    [
+      layoutOnBoundsChange,
+      getNodes,
+      getEdges,
+      selectedElementsIds,
+      nodes,
+      applyEdgeGeometryChange,
+      setEdges,
+      diagramDescription.arrangeLayoutDirection,
+    ]
   );
 
   const { onEdgeSelectedChange } = useSelectEdgeChange();
