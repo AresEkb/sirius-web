@@ -20,12 +20,14 @@ import { UseConnectorNodeStyleValue } from './useConnectorStyle.types';
 
 export const useConnectorNodeStyle = (nodeId: string, descriptionId: string): UseConnectorNodeStyleValue => {
   const theme = useTheme();
-  const { candidateDescriptionIds, isConnectionInProgress } = useConnectorPalette();
+  const { candidateDescriptionIds, candidateElementIds, isConnectionInProgress } = useConnectorPalette();
   const { hoveredNode } = useContext<NodeContextValue>(NodeContext);
   const style: React.CSSProperties = {};
 
   if (isConnectionInProgress) {
-    const isConnectionCompatibleNode = candidateDescriptionIds.includes(descriptionId);
+    const isConnectionCompatibleNode = candidateElementIds
+      ? candidateElementIds.includes(nodeId ?? '')
+      : candidateDescriptionIds.includes(descriptionId);
     const isSelectedNode = hoveredNode?.id === nodeId;
     if (isConnectionCompatibleNode) {
       if (isSelectedNode) {
@@ -42,7 +44,7 @@ export const useConnectorNodeStyle = (nodeId: string, descriptionId: string): Us
 
   const memoizedStyle = useMemo(
     () => style,
-    [candidateDescriptionIds.join('-'), isConnectionInProgress, hoveredNode?.id]
+    [candidateDescriptionIds, candidateElementIds, nodeId, isConnectionInProgress, hoveredNode?.id]
   );
 
   return { style: memoizedStyle };

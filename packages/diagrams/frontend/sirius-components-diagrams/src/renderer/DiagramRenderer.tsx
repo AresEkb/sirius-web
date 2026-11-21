@@ -12,6 +12,7 @@
  *******************************************************************************/
 
 import { useData } from '@eclipse-sirius/sirius-components-core';
+import { DiagramRefreshContext } from '../contexts/DiagramRefreshContext';
 import { usePalette } from '@eclipse-sirius/sirius-components-palette';
 import {
   applyNodeChanges,
@@ -458,5 +459,9 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
     reactFlowProps = customizer(reactFlowProps);
   });
 
-  return <ReactFlow {...reactFlowProps} ref={ref} />;
+  return (
+    <DiagramRefreshContext.Provider value={diagramRefreshedEventPayload}>
+      <ReactFlow {...reactFlowProps} ref={ref} />
+    </DiagramRefreshContext.Provider>
+  );
 });

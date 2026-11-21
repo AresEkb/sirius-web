@@ -45,7 +45,11 @@ export const MultiLabelRectilinearEditableEdge = memo(
     const { source, target, bendingPoints, middlePoints, path: edgePath, center: edgeCenter } = geometry;
 
     const edgeStyle = useMemo(() => multiLabelEdgeStyle(theme, style, selected, faded), [style, selected, faded]);
-    const { style: connectionFeedbackStyle } = useConnectorEdgeStyle(data ? data.descriptionId : '', !!data?.isHovered);
+    const { style: connectionFeedbackStyle } = useConnectorEdgeStyle(
+      data ? data.descriptionId : '',
+      !!data?.isHovered,
+      id
+    );
 
     const hasDashOverride = useMemo(() => {
       return Boolean(style?.strokeDasharray || connectionFeedbackStyle?.strokeDasharray);

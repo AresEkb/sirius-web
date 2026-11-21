@@ -11,6 +11,8 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
+import { CreationCandidates } from './ConnectorPaletteContext.types';
+
 export interface UseConnectorPaletteValue {
   x: number | null;
   y: number | null;
@@ -18,6 +20,8 @@ export interface UseConnectorPaletteValue {
   sourceDiagramElementId: string | null;
   targetDiagramElementId: string | null;
   candidateDescriptionIds: string[];
+  candidateElementIds?: string[];
+  setCreationCandidates: (candidates: CreationCandidates | null) => void;
   isConnectionInProgress: boolean;
   showConnectorPalette: (x: number, y: number, sourceDiagramElementId: string, targetDiagramElementId: string) => void;
   hideConnectorPalette: () => void;
