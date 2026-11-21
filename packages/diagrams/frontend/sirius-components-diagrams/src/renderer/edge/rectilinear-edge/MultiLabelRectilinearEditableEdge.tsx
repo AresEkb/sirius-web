@@ -11,6 +11,7 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
+import { useSharedMarkerUrl } from '../MarkerDefinitions';
 import { useTheme } from '@mui/material/styles';
 import { BaseEdge, Edge } from '@xyflow/react';
 import { memo, useContext, useMemo } from 'react';
@@ -41,6 +42,8 @@ export const MultiLabelRectilinearEditableEdge = memo(
     const faded = !!data?.faded;
     const { onDragStart, onBendingPointDrag, onBendingPointDragStop, onTemporaryLineDrag, onTemporaryLineDragStop } =
       useContext<EdgeGeometryContextValue>(EdgeGeometryContext);
+    const sharedMarkerEnd = useSharedMarkerUrl(markerEnd, selected, style?.stroke);
+    const sharedMarkerStart = useSharedMarkerUrl(markerStart, selected, style?.stroke);
     const theme = useTheme();
     const { source, target, bendingPoints, middlePoints, path: edgePath, center: edgeCenter } = geometry;
 
@@ -83,8 +86,8 @@ export const MultiLabelRectilinearEditableEdge = memo(
           path={edgePath}
           style={strokeStyle}
           className={`target_handle_${targetPosition} source_handle_${sourcePosition}`}
-          markerEnd={selected ? `${markerEnd?.slice(0, markerEnd.length - 2)}--selected')` : markerEnd}
-          markerStart={selected ? `${markerStart?.slice(0, markerStart.length - 2)}--selected')` : markerStart}
+          markerEnd={sharedMarkerEnd}
+          markerStart={sharedMarkerStart}
         />
         {selected ? (
           <EdgeCreationHandle edgeId={id} edgePath={edgePath} isPathDragged={geometry.isDragging}></EdgeCreationHandle>
