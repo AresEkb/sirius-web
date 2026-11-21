@@ -67,5 +67,5 @@ export const DecoratorContainer = ({ decorators }: DecoratorContainerProps) => {
     return null;
   }
 
-  return <div className={classes.decoratorContainer}>{renderedDecorators}</div>;
+  return <div className={`${classes.decoratorContainer} diagram-decorators`}>{renderedDecorators}</div>;
 };
