@@ -17,7 +17,13 @@ import { EdgeData, NodeData } from '../../DiagramRenderer.types';
 import { INodeLayoutHandler } from '../../layout/LayoutEngine.types';
 import { evaluateAbsolutePosition } from '../../node/NodeUtils';
 import { DiagramNodeType } from '../../node/NodeTypes.types';
-import { getEdgeEndpointCoordinates } from '../EdgeLayout';
+import {
+  canAlignEdgeHandle,
+  resolveFloatingEdgeEndpoints,
+  resolveFloatingOrthogonalRoute,
+} from '../FloatingEdgeEndpoints';
+import { getNodeHandleLookup, HandleLookupCache } from '../nodeHandleLookup';
+import { getEdgeEndpointCoordinates, getHandleCoordinatesByPosition } from '../EdgeLayout';
 import { EdgeDragData, EdgeGeometryInput, RenderedDiagram } from './edgeGeometry.types';
 import { computeEdgeGeometry, getBendingPoints } from './edgeGeometry';
 
@@ -61,11 +67,76 @@ const isHorizontalPosition = (position: Position): boolean => {
   return position === Position.Left || position === Position.Right;
 };
 
+const createSmoothStepBendingPoints = (
+  sourceX: number,
+  sourceY: number,
+  sourcePosition: Position,
+  targetX: number,
+  targetY: number,
+  targetPosition: Position,
+  roundCoordinates = true
+): XYPosition[] => {
+  const bendingPoints: XYPosition[] = [];
+  const [smoothEdgePath] = getSmoothStepPath({
+    sourceX: roundCoordinates ? roundToDecimal(sourceX) : sourceX,
+    sourceY: roundCoordinates ? roundToDecimal(sourceY) : sourceY,
+    sourcePosition,
+    targetX: roundCoordinates ? roundToDecimal(targetX) : targetX,
+    targetY: roundCoordinates ? roundToDecimal(targetY) : targetY,
+    targetPosition,
+  });
+
+  const quadraticCurvePoints: {
+    x: number;
+    y: number;
+  }[] = smoothEdgePath.includes('NaN') ? [] : parse(smoothEdgePath).filter((segment) => segment.code === 'Q');
+
+  if (quadraticCurvePoints.length > 0) {
+    const firstPoint = quadraticCurvePoints[0];
+    if (firstPoint) {
+      switch (sourcePosition) {
+        case Position.Right:
+        case Position.Left:
+          bendingPoints.push({ x: firstPoint.x, y: sourceY });
+          for (let i = 1; i < quadraticCurvePoints.length; i++) {
+            const currentPoint = quadraticCurvePoints[i];
+            const previousPoint = quadraticCurvePoints[i - 1];
+            if (currentPoint && previousPoint) {
+              if (isMultipleOfTwo(i)) {
+                bendingPoints.push({ x: currentPoint.x, y: previousPoint.y });
+              } else {
+                bendingPoints.push({ x: previousPoint.x, y: currentPoint.y });
+              }
+            }
+          }
+          break;
+        case Position.Top:
+        case Position.Bottom:
+          bendingPoints.push({ x: sourceX, y: firstPoint.y });
+          for (let i = 1; i < quadraticCurvePoints.length; i++) {
+            const currentPoint = quadraticCurvePoints[i];
+            const previousPoint = quadraticCurvePoints[i - 1];
+            if (currentPoint && previousPoint) {
+              if (isMultipleOfTwo(i)) {
+                bendingPoints.push({ x: previousPoint.x, y: currentPoint.y });
+              } else {
+                bendingPoints.push({ x: currentPoint.x, y: previousPoint.y });
+              }
+            }
+          }
+          break;
+      }
+    }
+  }
+  return bendingPoints;
+};
+
 /** Derived alignment and routing never change canonical handles or bend points. */
 export const resolveEdgeGeometryInput = (
   edge: Edge<EdgeData>,
   nodeLookup: NodeLookup<InternalNode<Node<NodeData>>>,
-  nodeLayoutHandlers: INodeLayoutHandler<NodeData>[]
+  nodeLayoutHandlers: INodeLayoutHandler<NodeData>[],
+  handleLookup: HandleLookupCache = new WeakMap()
 ): EdgeGeometryInput | null => {
   const sourceNode = nodeLookup.get(edge.source);
   const targetNode = nodeLookup.get(edge.target);
@@ -74,23 +145,15 @@ export const resolveEdgeGeometryInput = (
   }
   const sourceHandleId = edge.sourceHandle ?? '';
   const targetHandleId = edge.targetHandle ?? '';
-  const sourceHandle = [
-    ...(sourceNode.internals.handleBounds?.source ?? []),
-    ...(sourceNode.internals.handleBounds?.target ?? []),
-  ].find((handle) => {
-    return handle.id === sourceHandleId;
-  });
-  const targetHandle = [
-    ...(targetNode.internals.handleBounds?.source ?? []),
-    ...(targetNode.internals.handleBounds?.target ?? []),
-  ].find((handle) => {
-    return handle.id === targetHandleId;
-  });
+  const sourceHandles = getNodeHandleLookup(sourceNode, handleLookup),
+    targetHandles = getNodeHandleLookup(targetNode, handleLookup);
+  const sourceHandle = sourceHandles.measured.get(sourceHandleId),
+    targetHandle = targetHandles.measured.get(targetHandleId);
   if (!sourceHandle || !targetHandle) {
     return null;
   }
-  const sourcePosition = sourceHandle.position;
-  const targetPosition = targetHandle.position;
+  let sourcePosition = sourceHandle.position;
+  let targetPosition = targetHandle.position;
   const data = edge.data;
   const sourceLayoutHandler = nodeLayoutHandlers.find((nodeLayoutHandler) =>
     nodeLayoutHandler.canHandle(sourceNode as Node<NodeData, DiagramNodeType>)
@@ -104,15 +167,85 @@ export const resolveEdgeGeometryInput = (
     sourcePosition,
     sourceHandleId ?? '',
     edge.markerStart,
-    sourceLayoutHandler?.calculateCustomNodeEdgeHandlePosition
+    sourceLayoutHandler?.calculateCustomNodeEdgeHandlePosition,
+    sourceHandles
   );
   let { x: targetX, y: targetY } = getEdgeEndpointCoordinates(
     targetNode,
     targetPosition,
     targetHandleId ?? '',
     edge.markerEnd,
-    targetLayoutHandler?.calculateCustomNodeEdgeHandlePosition
+    targetLayoutHandler?.calculateCustomNodeEdgeHandlePosition,
+    targetHandles
   );
+
+  const sourceInput = {
+    node: sourceNode,
+    handles: sourceHandles,
+    handler: sourceLayoutHandler,
+    handleId: sourceHandleId,
+    handlePoint: getHandleCoordinatesByPosition(
+      sourceNode,
+      sourcePosition,
+      sourceHandleId,
+      sourceLayoutHandler?.calculateCustomNodeEdgeHandlePosition,
+      sourceHandles
+    ),
+    position: sourcePosition,
+  };
+  const targetInput = {
+    node: targetNode,
+    handles: targetHandles,
+    handler: targetLayoutHandler,
+    handleId: targetHandleId,
+    handlePoint: getHandleCoordinatesByPosition(
+      targetNode,
+      targetPosition,
+      targetHandleId,
+      targetLayoutHandler?.calculateCustomNodeEdgeHandlePosition,
+      targetHandles
+    ),
+    position: targetPosition,
+  };
+  const staleRelativeRoute = data?.relativePositionBendingPoints && sourceNode.data.moving && targetNode.data.moving;
+  const generated =
+    !staleRelativeRoute && !data?.bendingPoints?.length
+      ? resolveFloatingOrthogonalRoute(sourceInput, targetInput, (from, to) =>
+          createSmoothStepBendingPoints(
+            from.point.x,
+            from.point.y,
+            from.position,
+            to.point.x,
+            to.point.y,
+            to.position,
+            false
+          )
+        )
+      : undefined;
+  const floating = staleRelativeRoute
+    ? {}
+    : generated?.terminals ??
+      resolveFloatingEdgeEndpoints(
+        sourceInput,
+        targetInput,
+        'orthogonal',
+        data?.bendingPoints ?? [],
+        !data?.bendingPoints?.length
+      );
+  if (floating.source) {
+    ({ x: sourceX, y: sourceY } = floating.source.point);
+    sourcePosition = floating.source.position;
+  }
+  if (floating.target) {
+    ({ x: targetX, y: targetY } = floating.target.point);
+    targetPosition = floating.target.position;
+  }
+  const shouldAlign =
+    !floating.source &&
+    !floating.target &&
+    !data?.bendingPoints?.length &&
+    canAlignEdgeHandle(sourceNode, sourceHandleId, sourceLayoutHandler, sourceHandles) &&
+    canAlignEdgeHandle(targetNode, targetHandleId, targetLayoutHandler, targetHandles);
 
   const rawSource = { x: sourceX, y: sourceY };
   const rawTarget = { x: targetX, y: targetY };
@@ -121,6 +254,7 @@ export const resolveEdgeGeometryInput = (
 
   const threshold = 10;
   if (
+    shouldAlign &&
     Math.abs(sourceX - targetX) < threshold &&
     isVerticalPosition(sourcePosition) &&
     isVerticalPosition(targetPosition)
@@ -131,6 +265,7 @@ export const resolveEdgeGeometryInput = (
     alignedX = true;
   }
   if (
+    shouldAlign &&
     Math.abs(sourceY - targetY) < threshold &&
     isHorizontalPosition(sourcePosition) &&
     isHorizontalPosition(targetPosition)
@@ -153,57 +288,9 @@ export const resolveEdgeGeometryInput = (
       bendingPoints = data.bendingPoints.map((bendingPoint) => ({ ...bendingPoint }));
     }
   } else {
-    const [smoothEdgePath] = getSmoothStepPath({
-      sourceX: roundToDecimal(sourceX),
-      sourceY: roundToDecimal(sourceY),
-      sourcePosition,
-      targetX: roundToDecimal(targetX),
-      targetY: roundToDecimal(targetY),
-      targetPosition,
-    });
-
-    const quadraticCurvePoints: {
-      x: number;
-      y: number;
-    }[] = smoothEdgePath.includes('NaN') ? [] : parse(smoothEdgePath).filter((segment) => segment.code === 'Q');
-
-    if (quadraticCurvePoints.length > 0) {
-      const firstPoint = quadraticCurvePoints[0];
-      if (firstPoint) {
-        switch (sourcePosition) {
-          case Position.Right:
-          case Position.Left:
-            bendingPoints.push({ x: firstPoint.x, y: sourceY });
-            for (let i = 1; i < quadraticCurvePoints.length; i++) {
-              const currentPoint = quadraticCurvePoints[i];
-              const previousPoint = quadraticCurvePoints[i - 1];
-              if (currentPoint && previousPoint) {
-                if (isMultipleOfTwo(i)) {
-                  bendingPoints.push({ x: currentPoint.x, y: previousPoint.y });
-                } else {
-                  bendingPoints.push({ x: previousPoint.x, y: currentPoint.y });
-                }
-              }
-            }
-            break;
-          case Position.Top:
-          case Position.Bottom:
-            bendingPoints.push({ x: sourceX, y: firstPoint.y });
-            for (let i = 1; i < quadraticCurvePoints.length; i++) {
-              const currentPoint = quadraticCurvePoints[i];
-              const previousPoint = quadraticCurvePoints[i - 1];
-              if (currentPoint && previousPoint) {
-                if (isMultipleOfTwo(i)) {
-                  bendingPoints.push({ x: previousPoint.x, y: currentPoint.y });
-                } else {
-                  bendingPoints.push({ x: currentPoint.x, y: previousPoint.y });
-                }
-              }
-            }
-            break;
-        }
-      }
-    }
+    bendingPoints =
+      generated?.bendingPoints ??
+      createSmoothStepBendingPoints(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition);
   }
 
   return {
@@ -229,12 +316,13 @@ export const getEdgesUpdatedWithGeometry = (
   nodeLayoutHandlers: INodeLayoutHandler<NodeData>[]
 ): Edge<EdgeData>[] => {
   const lookup = createGeometryNodeLookup(nodes, measuredNodes);
+  const handleLookup: HandleLookupCache = new WeakMap();
   let changed = false;
   const prepared = edges.map((edge) => {
     if (edge.type !== 'manhattan' || !edge.data) {
       return edge;
     }
-    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers);
+    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers, handleLookup);
     if (!input) {
       return edge;
     }
@@ -270,6 +358,7 @@ export const getRenderedDiagram = (
   dragData: EdgeDragData | null
 ): RenderedDiagram => {
   const lookup = createGeometryNodeLookup(nodes, measuredNodes);
+  const handleLookup: HandleLookupCache = new WeakMap();
   const offsets = new Map<string, Map<string, XYPosition>>();
   const addOffset = (nodeId: string, handleId: string | null | undefined, offset: XYPosition | undefined): void => {
     if (!handleId || !offset) {
@@ -283,7 +372,7 @@ export const getRenderedDiagram = (
     if (edge.type !== 'manhattan' || !edge.data) {
       return edge;
     }
-    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers);
+    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers, handleLookup);
     if (!input) {
       return edge;
     }

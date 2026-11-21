@@ -26,6 +26,7 @@ import { NodeTypeContext } from '../../contexts/NodeContext';
 import { NodeTypeContextValue } from '../../contexts/NodeContext.types';
 import { EdgeData, NodeData } from '../DiagramRenderer.types';
 import { DiagramNodeType } from '../node/NodeTypes.types';
+import { canAlignEdgeHandle } from './FloatingEdgeEndpoints';
 import { getEdgeEndpointCoordinates } from './EdgeLayout';
 import { MultiLabelEdge } from './MultiLabelEdge';
 import { MultiLabelEdgeData } from './MultiLabelEdge.types';
@@ -127,32 +128,48 @@ export const SmartStepEdgeWrapper = memo((props: EdgeProps<Edge<MultiLabelEdgeDa
   let sourceY = sourceEndpoint.y;
   switch (sourcePosition) {
     case Position.Right:
-      sourceY = roundToNearestTen(sourceY);
+      if (canAlignEdgeHandle(sourceNode, sourceHandleId, sourceLayoutHandler)) {
+        sourceY = roundToNearestTen(sourceY);
+      }
       break;
     case Position.Left:
-      sourceY = roundToNearestTen(sourceY);
+      if (canAlignEdgeHandle(sourceNode, sourceHandleId, sourceLayoutHandler)) {
+        sourceY = roundToNearestTen(sourceY);
+      }
       break;
     case Position.Top:
-      sourceX = roundToNearestTen(sourceX);
+      if (canAlignEdgeHandle(sourceNode, sourceHandleId, sourceLayoutHandler)) {
+        sourceX = roundToNearestTen(sourceX);
+      }
       break;
     case Position.Bottom:
-      sourceX = roundToNearestTen(sourceX);
+      if (canAlignEdgeHandle(sourceNode, sourceHandleId, sourceLayoutHandler)) {
+        sourceX = roundToNearestTen(sourceX);
+      }
       break;
   }
   let targetX = targetEndpoint.x;
   let targetY = targetEndpoint.y;
   switch (targetPosition) {
     case Position.Right:
-      targetY = roundToNearestTen(targetY);
+      if (canAlignEdgeHandle(targetNode, targetHandleId, targetLayoutHandler)) {
+        targetY = roundToNearestTen(targetY);
+      }
       break;
     case Position.Left:
-      targetY = roundToNearestTen(targetY);
+      if (canAlignEdgeHandle(targetNode, targetHandleId, targetLayoutHandler)) {
+        targetY = roundToNearestTen(targetY);
+      }
       break;
     case Position.Top:
-      targetX = roundToNearestTen(targetX);
+      if (canAlignEdgeHandle(targetNode, targetHandleId, targetLayoutHandler)) {
+        targetX = roundToNearestTen(targetX);
+      }
       break;
     case Position.Bottom:
-      targetX = roundToNearestTen(targetX);
+      if (canAlignEdgeHandle(targetNode, targetHandleId, targetLayoutHandler)) {
+        targetX = roundToNearestTen(targetX);
+      }
       break;
   }
 

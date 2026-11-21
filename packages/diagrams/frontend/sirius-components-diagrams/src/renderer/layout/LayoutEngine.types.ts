@@ -17,6 +17,8 @@ import { NodeData } from '../DiagramRenderer.types';
 import { DiagramNodeType } from '../node/NodeTypes.types';
 import { ForcedDimensions, LabelSize, RawDiagram } from './layout.types';
 
+import { NodeHandleLookup } from '../edge/nodeHandleLookup';
+
 export interface ILayoutEngine {
   /**
    * Measures the inside label within the available content width, or returns null when no measurement is available.
@@ -36,7 +38,23 @@ export interface ILayoutEngine {
   );
 }
 
+export interface FloatingEdgeEndpointContext {
+  node: Node<NodeData>;
+  bounds: XYPosition & Dimensions;
+  reference: XYPosition;
+  projection: 'radial' | 'orthogonal';
+  endpoint: 'source' | 'target';
+}
+
+export interface FloatingEdgeEndpointResolution {
+  point: XYPosition;
+  position: Position;
+}
+
 export interface INodeLayoutHandler<T extends NodeData> {
+  resolveFloatingEdgeEndpoint?(context: FloatingEdgeEndpointContext): FloatingEdgeEndpointResolution | undefined;
+  canAlignEdgeHandle?(node: Node<NodeData>, handleId: string, handles?: NodeHandleLookup): boolean;
+
   canHandle(node: Node<NodeData, DiagramNodeType>);
 
   handle(
@@ -52,7 +70,8 @@ export interface INodeLayoutHandler<T extends NodeData> {
   calculateCustomNodeEdgeHandlePosition?(
     node: Node<NodeData>,
     handlePosition: Position,
-    handle: NodeHandle
+    handle: NodeHandle,
+    handles?: NodeHandleLookup
   ): XYPosition;
 
   calculateCustomNodeBorderNodePosition?(
