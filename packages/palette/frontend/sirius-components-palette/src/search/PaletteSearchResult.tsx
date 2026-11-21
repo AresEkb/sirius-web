@@ -15,7 +15,7 @@ import { DataExtension, useData } from '@eclipse-sirius/sirius-components-core';
 import Box from '@mui/material/Box';
 import List from '@mui/material/List';
 import Typography from '@mui/material/Typography';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { makeStyles } from 'tss-react/mui';
 import { PaletteToolContributionProps } from '../extensions/PaletteToolContribution.types';
 import { paletteToolExtensionPoint } from '../extensions/PaletteToolExtensionPoints';
@@ -71,6 +71,11 @@ export const PaletteSearchResult = ({
   representationKind,
 }: PaletteSearchResultProps) => {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  const [scrollTop, setScrollTop] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const rowHeight = 32;
+  const viewportHeight = 280;
+  const overscan = 4;
   const { getRenderedTool } = useTool();
   const { setLastToolInvokedId } = usePalette();
   const { classes } = useStyle();
@@ -90,6 +95,32 @@ export const PaletteSearchResult = ({
     }
   });
 
+  const virtualize = !filteredToolList.some((tool) =>
+    paletteToolOverriddenData.data.some((contribution) => contribution.canHandle(representationKind, tool))
+  );
+  const firstVisible = virtualize
+    ? Math.max(0, Math.min(Math.floor(scrollTop / rowHeight) - overscan, filteredToolList.length - 1))
+    : 0;
+  const endVisible = virtualize
+    ? Math.min(filteredToolList.length, Math.ceil((scrollTop + viewportHeight) / rowHeight) + overscan)
+    : filteredToolList.length;
+
+  useEffect(() => {
+    setSelectedIndex(0);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    setScrollTop(0);
+  }, [palette, searchedValue]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || !virtualize) return;
+    const top = selectedIndex * rowHeight;
+    const height = element.clientHeight || viewportHeight;
+    if (top < element.scrollTop) element.scrollTop = top;
+    else if (top + rowHeight > element.scrollTop + height) element.scrollTop = top + rowHeight - height;
+    setScrollTop(element.scrollTop);
+  }, [selectedIndex, virtualize]);
+
   // Tools contributions
   const paletteToolData: DataExtension<PaletteToolContributionProps[]> = useData(paletteToolExtensionPoint);
   const filteredContributions: React.JSX.Element[] = paletteToolData.data
@@ -107,7 +138,8 @@ export const PaletteSearchResult = ({
     });
 
   useEffect(() => {
-    const handleKeyDown = (event) => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (filteredToolList.length === 0) return;
       if (event.key === 'ArrowUp') {
         event.preventDefault();
         setSelectedIndex((prev) => (prev === 0 ? filteredToolList.length - 1 : prev - 1));
@@ -144,17 +176,34 @@ export const PaletteSearchResult = ({
     );
   };
 
-  const matchingTools: React.JSX.Element[] = [
-    ...filteredToolList.map(convertToListItem),
-    ...filteredContributions,
-  ].filter((tool) => tool !== null) as React.JSX.Element[];
-
   return (
     <Box className={classes.container}>
-      <Box className={classes.toolListContainer}>
-        {matchingTools.length > 0 ? (
+      <Box
+        className={classes.toolListContainer}
+        ref={scrollRef}
+        sx={{ minHeight: 0, maxHeight: viewportHeight }}
+        onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
+        {filteredToolList.length > 0 || filteredContributions.length > 0 ? (
           <List className={classes.toolList} component="nav">
-            {matchingTools}
+            {firstVisible > 0 ? <div aria-hidden="true" style={{ height: firstVisible * rowHeight }} /> : null}
+            {filteredToolList.slice(firstVisible, endVisible).map((tool, index) =>
+              virtualize ? (
+                <Box
+                  key={tool.id}
+                  sx={{
+                    height: rowHeight,
+                    '& .MuiListItemButton-root': { height: rowHeight, minHeight: rowHeight, boxSizing: 'border-box' },
+                  }}>
+                  {convertToListItem(tool, firstVisible + index)}
+                </Box>
+              ) : (
+                convertToListItem(tool, index)
+              )
+            )}
+            {endVisible < filteredToolList.length ? (
+              <div aria-hidden="true" style={{ height: (filteredToolList.length - endVisible) * rowHeight }} />
+            ) : null}
+            {filteredContributions}
           </List>
         ) : (
           <Typography variant="body2" align="center">
