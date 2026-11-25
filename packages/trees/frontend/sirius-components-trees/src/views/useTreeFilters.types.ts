@@ -26,7 +26,7 @@ export interface GQLGetAllTreeFiltersData {
 }
 
 export interface GQLGetAllTreeFiltersViewer {
-  editingContext: GQLGetAllTreeFiltersEditingContext;
+  editingContext: GQLGetAllTreeFiltersEditingContext | null;
 }
 
 export interface GQLGetAllTreeFiltersEditingContext {

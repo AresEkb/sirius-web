@@ -72,7 +72,7 @@ export const useTreeFilters = (
   }, [error]);
 
   const representationDescription: GQLRepresentationDescription | null | undefined =
-    data?.viewer.editingContext.representationDescription;
+    data?.viewer?.editingContext?.representationDescription;
   const treeFilters: GQLTreeFilter[] | null = isTreeDescription(representationDescription)
     ? representationDescription.filters
     : null;
