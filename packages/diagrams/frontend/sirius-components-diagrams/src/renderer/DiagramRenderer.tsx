@@ -11,7 +11,7 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
-import { useData } from '@eclipse-sirius/sirius-components-core';
+import { ServerContext, ServerContextValue, useData } from '@eclipse-sirius/sirius-components-core';
 import { usePalette } from '@eclipse-sirius/sirius-components-palette';
 import {
   applyNodeChanges,
@@ -73,6 +73,7 @@ import { useDiagramKeyBinding } from './key-binding/useDiagramKeyBinding';
 import { useFilterReadOnlyChanges } from './layout-events/useFilterReadOnlyChanges';
 import { useLayoutOnBoundsChange } from './layout-events/useLayoutOnBoundsChange';
 import { RawDiagram } from './layout/layout.types';
+import { measureMissingEdgeLabels } from './layout/measureMissingEdgeLabels';
 import { useLayout } from './layout/useLayout';
 import { useSynchronizeLayoutData } from './layout/useSynchronizeLayoutData';
 import { MiniMapContext } from './mini-map/MiniMapContext';
@@ -100,6 +101,7 @@ const GRID_STEP: number = 10;
 
 export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRendererProps) => {
   const { readOnly } = useContext<DiagramContextValue>(DiagramContext);
+  const { httpOrigin } = useContext<ServerContextValue>(ServerContext);
   const { diagramDescription } = useDiagramDescription();
   const { getEdges, onEdgesChange, getNodes, setEdges, setNodes } = useStore();
   const nodes = getNodes();
@@ -137,6 +139,7 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
   useEffect(() => {
     cancelDrag();
     const { diagram, cause, referencePosition } = diagramRefreshedEventPayload;
+    let disposeMeasurement = () => {};
 
     const convertedDiagram: Diagram = convertDiagram(
       diagram,
@@ -198,6 +201,9 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
           }
           return convertedNode;
         });
+      });
+      disposeMeasurement = measureMissingEdgeLabels(convertedDiagram, httpOrigin, (updateEdges) => {
+        setEdges(updateEdges);
       });
     } else if (cause === 'refresh') {
       const previousDiagram: RawDiagram = {
@@ -261,7 +267,8 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
     if (convertedDiagram.style.background) {
       setBackground(String(convertedDiagram.style.background));
     }
-  }, [diagramRefreshedEventPayload, diagramDescription]);
+    return () => disposeMeasurement();
+  }, [diagramRefreshedEventPayload, diagramDescription, httpOrigin]);
 
   const { transformBorderNodeChanges } = useBorderChange();
   const { transformUndraggableListNodeChanges, applyMoveChange } = useMoveChange();
