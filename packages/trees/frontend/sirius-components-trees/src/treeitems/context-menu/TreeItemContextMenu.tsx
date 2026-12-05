@@ -21,9 +21,10 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import { PopoverActions } from '@mui/material/Popover';
 import Popper from '@mui/material/Popper';
 import { Instance } from '@popperjs/core';
-import { useContext, useRef } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TreeContext } from '../../trees/TreeContext';
 import { TreeContextValue } from '../../trees/TreeContext.types';
@@ -77,6 +78,18 @@ export const TreeItemContextMenu = ({
   const { treeContainerRef } = useContext<TreeContextValue>(TreeContext);
   const { isOpened } = usePalette();
 
+  const menuActions = useRef<PopoverActions | null>(null);
+  const [menuPaper, setMenuPaper] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (loading || useTreePalette || !menuPaper) {
+      return undefined;
+    }
+    // Contributions can change the menu height after its initial positioning.
+    const observer = new ResizeObserver(() => menuActions.current?.updatePosition());
+    observer.observe(menuPaper);
+    return () => observer.disconnect();
+  }, [loading, useTreePalette, menuPaper]);
+
   if (loading) {
     return null;
   }
@@ -129,6 +142,8 @@ export const TreeItemContextMenu = ({
   return (
     <Menu
       id="treeitem-contextmenu"
+      action={menuActions}
+      slotProps={{ paper: { ref: setMenuPaper } }}
       anchorEl={menuAnchor}
       keepMounted
       open
