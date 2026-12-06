@@ -11,7 +11,7 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 import React, { useRef, useState, useEffect } from 'react';
-import Draggable, { DraggableData } from 'react-draggable';
+import Draggable, { DraggableData, DraggableEvent } from 'react-draggable';
 import { Resizable } from 'react-resizable';
 import { Label } from '../Label';
 import { DraggableResizableLabelProps, LabelSize } from './DraggableResizableLabel.types';
@@ -54,6 +54,7 @@ export const DraggableResizableLabel = ({
 }: DraggableResizableLabelProps) => {
   const theme: Theme = useTheme();
   const nodeRef = useRef<HTMLDivElement>(null);
+  const dragStart = useRef<{ x: number; y: number } | null>(null);
   const [size, setSize] = useState<LabelSize>({ width: label.width ?? 0, height: label.height ?? 0 });
 
   useEffect(() => {
@@ -66,9 +67,10 @@ export const DraggableResizableLabel = ({
 
   const resizable: boolean = selected && !readOnly && label.text.length > 0;
 
-  const handleDragStop = (e: any, eventData: DraggableData) => {
-    // Prevent a simple click on the label to trigger the dragStop event
-    if (eventData.x !== 0 && eventData.y !== 0) {
+  const handleDragStop = (e: DraggableEvent, eventData: DraggableData) => {
+    const initial = dragStart.current;
+    dragStart.current = null;
+    if (initial && (eventData.x !== initial.x || eventData.y !== initial.y)) {
       onDragStop(e, eventData);
     }
   };
@@ -77,6 +79,9 @@ export const DraggableResizableLabel = ({
     <Draggable
       position={position}
       positionOffset={positionOffset}
+      onStart={(_event, data) => {
+        dragStart.current = { x: data.x, y: data.y };
+      }}
       onStop={handleDragStop}
       scale={zoom}
       nodeRef={nodeRef}
