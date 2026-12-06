@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025 Obeo.
+ * Copyright (c) 2025, 2026 Obeo.
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
@@ -21,7 +21,6 @@ export interface DraggableResizableLabelProps {
   positionOffset?: { x: number; y: number };
   onDragStop: (e: any, eventData: DraggableData) => void;
   onResizeStop: (e: React.SyntheticEvent, data: { size: { width: number; height: number } }) => void;
-  zoom: number;
   readOnly: boolean;
   selected: boolean;
   faded: boolean;
