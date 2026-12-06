@@ -1,0 +1,36 @@
+--- preimage
++++ postimage
+@@ -563,7 +563,8 @@
+     [onEdgesChange]
+   );
+ 
+-<<<<<<<
++  const { onSelectAll } = useSelectAll();
++
+   const onKeyDown = useCallback(
+     (event: React.KeyboardEvent<Element>) => {
+       const { target, currentTarget } = event;
+@@ -579,20 +580,12 @@
+       ) {
+         return;
+       }
++      onSelectAll(event);
+       onDirectEdit(event);
+       onKeyBinding(event);
+     },
+-    [readOnly, onDirectEdit, onKeyBinding]
+-  );
+-=======
+-  const { onSelectAll } = useSelectAll();
+-
+-  const onKeyDown = useCallback((event: React.KeyboardEvent<Element>) => {
+-    onSelectAll(event);
+-    onDirectEdit(event);
+-    onKeyBinding(event);
+-  }, []);
+->>>>>>>
++    [readOnly, onSelectAll, onDirectEdit, onKeyBinding]
++  );
+ 
+   const { onNodeMouseEnter, onNodeMouseLeave } = useNodeHover();
+   const { onEdgeMouseEnter, onEdgeMouseLeave } = useEdgeHover();

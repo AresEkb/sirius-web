@@ -1,0 +1,10 @@
+--- preimage
++++ postimage
+@@ -14,2 +14 @@
+-<<<<<<<
+-import { useData } from '@eclipse-sirius/sirius-components-core';
++import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+@@ -17,3 +15,0 @@
+-=======
+-import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+->>>>>>>

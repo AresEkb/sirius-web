@@ -1,0 +1,9 @@
+--- preimage
++++ postimage
+@@ -381,3 +380,0 @@
+-<<<<<<<
+-          const isEdgeRevealedBySelection = createDiagramEdgeRevealPredicate(selection, getNodes());
+-=======
+@@ -387 +384 @@
+->>>>>>>
++          const isEdgeRevealedBySelection = createDiagramEdgeRevealPredicate(selection, getNodes());

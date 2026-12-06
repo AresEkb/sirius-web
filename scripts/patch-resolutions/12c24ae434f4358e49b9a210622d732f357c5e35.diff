@@ -1,0 +1,9 @@
+--- preimage
++++ postimage
+@@ -20 +19,0 @@
+-<<<<<<<
+@@ -28,4 +26,0 @@
+-=======
+-import { getNodeHandleLookup, HandleLookupCache } from '../nodeHandleLookup';
+-import { getEdgeEndpointCoordinates } from '../EdgeLayout';
+->>>>>>>

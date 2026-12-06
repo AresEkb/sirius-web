@@ -1,0 +1,25 @@
+--- preimage
++++ postimage
+@@ -13 +12,0 @@
+-<<<<<<<
+@@ -15,3 +13,0 @@
+-import { useContext, useMemo } from 'react';
+-=======
+-import { EdgeLabelRenderer, Position, ReactFlowState, useStore } from '@xyflow/react';
+@@ -20 +15,0 @@
+->>>>>>>
+@@ -43,12 +37,0 @@
+-  const { data } = props;
+-  const hasVisibleLabel =
+-    data &&
+-    [data.beginLabel, data.label, data.endLabel].some(
+-      (label) => label && (!label.style.visibility || label.style.visibility === 'visible')
+-    );
+-  return hasVisibleLabel ? <DraggableEdgeLabelsWithContent {...props} /> : null;
+-};
+-
+-<<<<<<<
+-=======
+-export const DraggableEdgeLabels = (props: DraggableEdgeLabelsProps) => {
+@@ -71 +53,0 @@
+->>>>>>>

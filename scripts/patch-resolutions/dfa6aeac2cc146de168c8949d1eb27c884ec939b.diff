@@ -1,0 +1,40 @@
+--- preimage
++++ postimage
+@@ -19 +18,0 @@
+-<<<<<<<
+@@ -27,4 +25,0 @@
+-import { EdgeDragData, EdgeGeometryInput, RenderedDiagram } from './edgeGeometry.types';
+-=======
+-import { getNodeHandleLookup, HandleLookupCache } from '../nodeHandleLookup';
+-import { getEdgeEndpointCoordinates } from '../EdgeLayout';
+@@ -32 +26,0 @@
+->>>>>>>
+@@ -202,6 +195,0 @@
+-<<<<<<<
+-  const sourceHandles = getNodeHandleLookup(sourceNode, handleLookup),
+-    targetHandles = getNodeHandleLookup(targetNode, handleLookup);
+-  const sourceHandle = sourceHandles.measured.get(sourceHandleId),
+-    targetHandle = targetHandles.measured.get(targetHandleId);
+-=======
+@@ -212 +199,0 @@
+->>>>>>>
+@@ -425,2 +411,0 @@
+-<<<<<<<
+-=======
+@@ -481 +465,0 @@
+->>>>>>>
+@@ -495,2 +478,0 @@
+-<<<<<<<
+-=======
+@@ -516 +497,0 @@
+->>>>>>>
+@@ -524 +504,0 @@
+-<<<<<<<
+@@ -558,7 +537,0 @@
+-=======
+-    return {
+-      ...edge,
+-      reconnectable: dragData?.edgeId === edge.id ? false : edge.reconnectable,
+-      data: { ...edge.data, edgePath: geometry.path, rectilinearGeometry: geometry },
+-    };
+->>>>>>>

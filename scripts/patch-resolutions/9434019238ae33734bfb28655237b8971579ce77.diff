@@ -1,0 +1,23 @@
+--- preimage
++++ postimage
+@@ -305 +304,0 @@
+-<<<<<<<
+@@ -307,18 +305,0 @@
+-=======
+-      setNodes((previousNodes) => {
+-        const previousById = new Map<string, Node<NodeData>>();
+-        for (const node of previousNodes) if (!previousById.has(node.id)) previousById.set(node.id, node);
+-        return convertedDiagram.nodes.map((convertedNode) => {
+-          const previousNode = previousById.get(convertedNode.id);
+-          if (previousNode) {
+-            convertedNode.selected = previousNode.selected;
+-            convertedNode.data.isLastNodeSelected = previousNode.data.isLastNodeSelected;
+-            convertedNode.data.isDraggedNode = previousNode.data.isDraggedNode;
+-            convertedNode.data.isDragNodeSource = previousNode.data.isDragNodeSource;
+-            convertedNode.data.isDropNodeTarget = previousNode.data.isDropNodeTarget;
+-            convertedNode.data.isDropNodeCandidate = previousNode.data.isDropNodeCandidate;
+-          }
+-          return convertedNode;
+-        });
+-      });
+->>>>>>>

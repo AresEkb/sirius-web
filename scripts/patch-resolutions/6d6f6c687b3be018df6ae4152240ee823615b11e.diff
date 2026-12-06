@@ -1,0 +1,11 @@
+--- preimage
++++ postimage
+@@ -14,2 +14,2 @@
+-<<<<<<<
+-import { useData } from '@eclipse-sirius/sirius-components-core';
++import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
++import { positionUnderParentOf } from './layout/bounds';
+@@ -17,3 +16,0 @@
+-=======
+-import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+->>>>>>>

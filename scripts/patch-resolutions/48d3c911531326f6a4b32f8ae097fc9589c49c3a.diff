@@ -1,0 +1,65 @@
+--- preimage
++++ postimage
+@@ -11,9 +11,6 @@
+  *     Obeo - initial API and implementation
+  *******************************************************************************/
+ 
+-<<<<<<<
+-import { ServerContext, ServerContextValue, useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+-=======
+ import { positionUnderParentOf } from './layout/bounds';
+ import { DiagramRefreshContext } from '../contexts/DiagramRefreshContext';
+ import {
+@@ -21,8 +18,7 @@
+   reclipEdgesOnBoundsChange,
+   toRouteNodes,
+ } from './edge/rectilinear-edge/reclipEdgesOnBoundsChange';
+-import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+->>>>>>>
++import { ServerContext, ServerContextValue, useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+ import { usePalette } from '@eclipse-sirius/sirius-components-palette';
+ import {
+   Background,
+@@ -86,13 +82,9 @@
+ import { useFilterReadOnlyChanges } from './layout-events/useFilterReadOnlyChanges';
+ import { useLayoutOnBoundsChange } from './layout-events/useLayoutOnBoundsChange';
+ import { RawDiagram } from './layout/layout.types';
+-<<<<<<<
+-import { measureMissingEdgeLabels } from './layout/measureMissingEdgeLabels';
+-import { useLayout } from './layout/useLayout';
+-=======
+ import { useDiagramRefreshGuard } from './useDiagramRefreshGuard';
+ import { hasManualCreationPosition, useLayout } from './layout/useLayout';
+->>>>>>>
++import { measureMissingEdgeLabels } from './layout/measureMissingEdgeLabels';
+ import { useSynchronizeLayoutData } from './layout/useSynchronizeLayoutData';
+ import { MiniMapContext } from './mini-map/MiniMapContext';
+ import { MiniMapContextValue } from './mini-map/MiniMapContext.types';
+@@ -119,11 +111,8 @@
+ 
+ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRendererProps) => {
+   const { readOnly } = useContext<DiagramContextValue>(DiagramContext);
+-<<<<<<<
++  const { navigateOnActivation } = useContext<DiagramNavigationContextValue>(DiagramNavigationContext);
+   const { httpOrigin } = useContext<ServerContextValue>(ServerContext);
+-=======
+-  const { navigateOnActivation } = useContext<DiagramNavigationContextValue>(DiagramNavigationContext);
+->>>>>>>
+   const { diagramDescription } = useDiagramDescription();
+   const { getEdges, onEdgesChange, getNodes, setEdges, setNodes } = useStore();
+   const nodes = getNodes();
+@@ -221,14 +210,11 @@
+ 
+   useEffect(() => {
+     const { diagram, cause, referencePosition } = diagramRefreshedEventPayload;
+-<<<<<<<
+     // A layout echo may still describe the snapshot preceding a semantic refresh.
+     if (cause === 'layout' && !canApplyLayout(diagramRefreshedEventPayload.id)) {
+       return;
+     }
+-=======
+     let disposeMeasurement = () => {};
+->>>>>>>
+ 
+     const convertedDiagram: Diagram = convertDiagram(
+       diagram,

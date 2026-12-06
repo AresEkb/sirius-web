@@ -1,0 +1,51 @@
+--- preimage
++++ postimage
+@@ -14,4 +14 @@
+-<<<<<<<
+-import { ServerContext, ServerContextValue, useData } from '@eclipse-sirius/sirius-components-core';
+-=======
+-import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
++import { ServerContext, ServerContextValue, useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+@@ -24 +20,0 @@
+->>>>>>>
+@@ -91,4 +86,0 @@
+-<<<<<<<
+-import { measureMissingEdgeLabels } from './layout/measureMissingEdgeLabels';
+-import { useLayout } from './layout/useLayout';
+-=======
+@@ -97 +89 @@
+->>>>>>>
++import { measureMissingEdgeLabels } from './layout/measureMissingEdgeLabels';
+@@ -131 +123 @@
+-<<<<<<<
++  const { navigateOnActivation } = useContext<DiagramNavigationContextValue>(DiagramNavigationContext);
+@@ -133,3 +124,0 @@
+-=======
+-  const { navigateOnActivation } = useContext<DiagramNavigationContextValue>(DiagramNavigationContext);
+->>>>>>>
+@@ -231 +219,0 @@
+-<<<<<<<
+@@ -236 +223,0 @@
+-=======
+@@ -238 +224,0 @@
+->>>>>>>
+@@ -323 +308,0 @@
+-<<<<<<<
+@@ -325,15 +309,0 @@
+-=======
+-      setNodes((previousNodes) => {
+-        return convertedDiagram.nodes.map((convertedNode) => {
+-          const previousNode = previousNodes.find((n) => n.id === convertedNode.id);
+-          if (previousNode) {
+-            convertedNode.selected = previousNode.selected;
+-            convertedNode.data.isLastNodeSelected = previousNode.data.isLastNodeSelected;
+-            convertedNode.data.isDraggedNode = previousNode.data.isDraggedNode;
+-            convertedNode.data.isDragNodeSource = previousNode.data.isDragNodeSource;
+-            convertedNode.data.isDropNodeTarget = previousNode.data.isDropNodeTarget;
+-            convertedNode.data.isDropNodeCandidate = previousNode.data.isDropNodeCandidate;
+-          }
+-          return convertedNode;
+-        });
+-      });
+@@ -343 +312,0 @@
+->>>>>>>

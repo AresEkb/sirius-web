@@ -1,0 +1,21 @@
+--- preimage
++++ postimage
+@@ -11,16 +11,13 @@
+  *     Obeo - initial API and implementation
+  *******************************************************************************/
+ 
+-<<<<<<<
++import { positionUnderParentOf } from './layout/bounds';
++import { DiagramRefreshContext } from '../contexts/DiagramRefreshContext';
+ import {
+   isBoundsGestureChange,
+   reclipEdgesOnBoundsChange,
+   toRouteNodes,
+ } from './edge/rectilinear-edge/reclipEdgesOnBoundsChange';
+-=======
+-import { positionUnderParentOf } from './layout/bounds';
+-import { DiagramRefreshContext } from '../contexts/DiagramRefreshContext';
+->>>>>>>
+ import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+ import { usePalette } from '@eclipse-sirius/sirius-components-palette';
+ import {

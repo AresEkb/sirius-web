@@ -1,0 +1,12 @@
+--- preimage
++++ postimage
+@@ -14 +14,2 @@
+-<<<<<<<
++import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
++import { DiagramRefreshContext } from '../contexts/DiagramRefreshContext';
+@@ -20,5 +20,0 @@
+-import { useData } from '@eclipse-sirius/sirius-components-core';
+-=======
+-import { useData, useSelection } from '@eclipse-sirius/sirius-components-core';
+-import { DiagramRefreshContext } from '../contexts/DiagramRefreshContext';
+->>>>>>>

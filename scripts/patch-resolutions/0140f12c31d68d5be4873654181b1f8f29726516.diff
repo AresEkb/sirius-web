@@ -1,0 +1,14 @@
+--- preimage
++++ postimage
+@@ -155,9 +155,2 @@
+-<<<<<<<
+-  const sourcePosition =
+-    sourceNode.data.connectionHandles.find((handle) => handle.id === sourceHandleId)?.position ?? sourceHandle.position;
+-  const targetPosition =
+-    targetNode.data.connectionHandles.find((handle) => handle.id === targetHandleId)?.position ?? targetHandle.position;
+-=======
+-  let sourcePosition = sourceHandle.position;
+-  let targetPosition = targetHandle.position;
+->>>>>>>
++  let sourcePosition = sourceHandles.saved.get(sourceHandleId)?.position ?? sourceHandle.position;
++  let targetPosition = targetHandles.saved.get(targetHandleId)?.position ?? targetHandle.position;

@@ -1,0 +1,11 @@
+--- preimage
++++ postimage
+@@ -14,4 +13,0 @@
+-<<<<<<<
+-import { applyPreviousDiagramNodeLayout } from './layout/applyPreviousDiagramNodeLayout';
+-import { useData } from '@eclipse-sirius/sirius-components-core';
+-=======
+@@ -19 +14,0 @@
+->>>>>>>
+@@ -82,0 +78 @@
++import { applyPreviousDiagramNodeLayout } from './layout/applyPreviousDiagramNodeLayout';
