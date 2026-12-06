@@ -11,6 +11,7 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
+import { NodeHandleLookup } from './nodeHandleLookup';
 import { InternalNode, Node, NodePositionChange, Position, XYPosition } from '@xyflow/react';
 import { NodeHandle, NodeLookup } from '@xyflow/system';
 import { NodeData } from '../DiagramRenderer.types';
@@ -68,8 +69,9 @@ export type GetHandleCoordinatesByPosition = (
   handlePosition: Position,
   handleId: string,
   calculateCustomNodeEdgeHandlePosition:
-    | ((node: Node<NodeData>, handlePosition: Position, handle: NodeHandle) => XYPosition)
-    | undefined
+    | ((node: Node<NodeData>, handlePosition: Position, handle: NodeHandle, handles?: NodeHandleLookup) => XYPosition)
+    | undefined,
+  handles?: NodeHandleLookup
 ) => XYPosition;
 
 export interface HandleCoordinates {

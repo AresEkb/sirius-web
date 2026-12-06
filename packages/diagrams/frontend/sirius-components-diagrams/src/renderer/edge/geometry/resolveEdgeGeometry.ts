@@ -17,6 +17,7 @@ import { EdgeData, NodeData } from '../../DiagramRenderer.types';
 import { INodeLayoutHandler } from '../../layout/LayoutEngine.types';
 import { evaluateAbsolutePosition } from '../../node/NodeUtils';
 import { DiagramNodeType } from '../../node/NodeTypes.types';
+import { getNodeHandleLookup, HandleLookupCache } from '../nodeHandleLookup';
 import { getEdgeEndpointCoordinates } from '../EdgeLayout';
 import { EdgeDragData, EdgeGeometryInput, RenderedDiagram } from './edgeGeometry.types';
 import { computeEdgeGeometry, getBendingPoints } from './edgeGeometry';
@@ -65,7 +66,8 @@ const isHorizontalPosition = (position: Position): boolean => {
 export const resolveEdgeGeometryInput = (
   edge: Edge<EdgeData>,
   nodeLookup: NodeLookup<InternalNode<Node<NodeData>>>,
-  nodeLayoutHandlers: INodeLayoutHandler<NodeData>[]
+  nodeLayoutHandlers: INodeLayoutHandler<NodeData>[],
+  handleLookup: HandleLookupCache = new WeakMap()
 ): EdgeGeometryInput | null => {
   const sourceNode = nodeLookup.get(edge.source);
   const targetNode = nodeLookup.get(edge.target);
@@ -74,18 +76,10 @@ export const resolveEdgeGeometryInput = (
   }
   const sourceHandleId = edge.sourceHandle ?? '';
   const targetHandleId = edge.targetHandle ?? '';
-  const sourceHandle = [
-    ...(sourceNode.internals.handleBounds?.source ?? []),
-    ...(sourceNode.internals.handleBounds?.target ?? []),
-  ].find((handle) => {
-    return handle.id === sourceHandleId;
-  });
-  const targetHandle = [
-    ...(targetNode.internals.handleBounds?.source ?? []),
-    ...(targetNode.internals.handleBounds?.target ?? []),
-  ].find((handle) => {
-    return handle.id === targetHandleId;
-  });
+  const sourceHandles = getNodeHandleLookup(sourceNode, handleLookup),
+    targetHandles = getNodeHandleLookup(targetNode, handleLookup);
+  const sourceHandle = sourceHandles.measured.get(sourceHandleId),
+    targetHandle = targetHandles.measured.get(targetHandleId);
   if (!sourceHandle || !targetHandle) {
     return null;
   }
@@ -104,14 +98,16 @@ export const resolveEdgeGeometryInput = (
     sourcePosition,
     sourceHandleId ?? '',
     edge.markerStart,
-    sourceLayoutHandler?.calculateCustomNodeEdgeHandlePosition
+    sourceLayoutHandler?.calculateCustomNodeEdgeHandlePosition,
+    sourceHandles
   );
   let { x: targetX, y: targetY } = getEdgeEndpointCoordinates(
     targetNode,
     targetPosition,
     targetHandleId ?? '',
     edge.markerEnd,
-    targetLayoutHandler?.calculateCustomNodeEdgeHandlePosition
+    targetLayoutHandler?.calculateCustomNodeEdgeHandlePosition,
+    targetHandles
   );
 
   const rawSource = { x: sourceX, y: sourceY };
@@ -229,12 +225,13 @@ export const getEdgesUpdatedWithGeometry = (
   nodeLayoutHandlers: INodeLayoutHandler<NodeData>[]
 ): Edge<EdgeData>[] => {
   const lookup = createGeometryNodeLookup(nodes, measuredNodes);
+  const handleLookup: HandleLookupCache = new WeakMap();
   let changed = false;
   const prepared = edges.map((edge) => {
     if (edge.type !== 'manhattan' || !edge.data) {
       return edge;
     }
-    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers);
+    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers, handleLookup);
     if (!input) {
       return edge;
     }
@@ -270,6 +267,7 @@ export const getRenderedDiagram = (
   dragData: EdgeDragData | null
 ): RenderedDiagram => {
   const lookup = createGeometryNodeLookup(nodes, measuredNodes);
+  const handleLookup: HandleLookupCache = new WeakMap();
   const offsets = new Map<string, Map<string, XYPosition>>();
   const addOffset = (nodeId: string, handleId: string | null | undefined, offset: XYPosition | undefined): void => {
     if (!handleId || !offset) {
@@ -283,7 +281,7 @@ export const getRenderedDiagram = (
     if (edge.type !== 'manhattan' || !edge.data) {
       return edge;
     }
-    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers);
+    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers, handleLookup);
     if (!input) {
       return edge;
     }

@@ -14,6 +14,7 @@
 import { EdgeMarkerType, InternalNode, Node, Position, XYPosition } from '@xyflow/react';
 import { Handle, NodeLookup } from '@xyflow/system';
 import parse from 'svg-path-parser';
+import { NodeHandleLookup } from './nodeHandleLookup';
 import { BorderNodePosition, NodeData } from '../DiagramRenderer.types';
 import { ConnectionHandle } from '../handles/ConnectionHandles.types';
 import { getPositionAbsoluteFromNodeChange, isDescendantOf, isSiblingOrDescendantOf } from '../layout/layoutNode';
@@ -517,19 +518,36 @@ export const getHandleCoordinatesByPosition: GetHandleCoordinatesByPosition = (
   node,
   handlePosition,
   handleId,
-  calculateCustomNodeEdgeHandlePosition
+  calculateCustomNodeEdgeHandlePosition,
+  handles
 ) => {
-  let handle: Handle | undefined = (node.internals.handleBounds?.source ?? []).find((handle) => handle.id === handleId);
-  if (!handle) {
-    handle = (node.internals.handleBounds?.target ?? []).find((handle) => handle.id === handleId);
+  let handle: Handle | undefined;
+  if (handles) handle = handles.measured.get(handleId);
+  else {
+    handle = (node.internals.handleBounds?.source ?? []).find((handle) => handle.id === handleId);
+    if (!handle) handle = (node.internals.handleBounds?.target ?? []).find((handle) => handle.id === handleId);
   }
 
   let handleXYPosition: XYPosition = { x: 0, y: 0 };
   if (handle && handlePosition) {
     if (calculateCustomNodeEdgeHandlePosition) {
-      handleXYPosition = calculateCustomNodeEdgeHandlePosition(node, handlePosition, handle);
+      handleXYPosition = calculateCustomNodeEdgeHandlePosition(node, handlePosition, handle, handles);
     } else {
-      handleXYPosition = getHandlePositionWithOffSet({ x: handle.x, y: handle.y }, handlePosition);
+      // Saved side-relative coordinates exclude the border included in DOM measurements.
+      const saved = handles
+        ? handles.saved.get(handleId)
+        : node.data.connectionHandles.find((candidate) => candidate.id === handleId);
+      const stored = saved?.XYPosition;
+      const side = saved?.position ?? handlePosition;
+      handleXYPosition = getHandlePositionWithOffSet(
+        stored
+          ? {
+              x: (side === Position.Right ? node.width ?? node.measured?.width ?? 0 : 0) + stored.x,
+              y: (side === Position.Bottom ? node.height ?? node.measured?.height ?? 0 : 0) + stored.y,
+            }
+          : { x: handle.x, y: handle.y },
+        handlePosition
+      );
     }
   }
 
@@ -545,9 +563,16 @@ export const getEdgeEndpointCoordinates = (
   handlePosition: Position,
   handleId: string,
   marker: EdgeMarkerType | undefined,
-  calculateCustomNodeEdgeHandlePosition: Parameters<GetHandleCoordinatesByPosition>[3]
+  calculateCustomNodeEdgeHandlePosition: Parameters<GetHandleCoordinatesByPosition>[3],
+  handles?: NodeHandleLookup
 ): XYPosition => {
-  const point = getHandleCoordinatesByPosition(node, handlePosition, handleId, calculateCustomNodeEdgeHandlePosition);
+  const point = getHandleCoordinatesByPosition(
+    node,
+    handlePosition,
+    handleId,
+    calculateCustomNodeEdgeHandlePosition,
+    handles
+  );
   const clearance = marker === undefined || (typeof marker === 'string' && marker.includes('None')) ? 2 : 3;
   switch (handlePosition) {
     case Position.Right:
