@@ -11,10 +11,10 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
-import { Edge, Node, Position, useReactFlow, XYPosition } from '@xyflow/react';
-import { EdgeData, NodeData } from '../DiagramRenderer.types';
+import { Node, Position, XYPosition } from '@xyflow/react';
 import { getMiddleOfEdgePath, getSegmentDirection } from '../edge/EdgeLayout';
 import { HandleNodeData } from '../node/HandleNode.types';
+import { useStoreActions } from '../../representation/useStore';
 import { UseHandlesValue } from './useHandles.types';
 
 const HANDLE_OFFSET = 20;
@@ -119,7 +119,7 @@ const createHandleNode = (
 };
 
 export const useHandles = (): UseHandlesValue => {
-  const { setNodes } = useReactFlow<Node<NodeData>, Edge<EdgeData>>();
+  const { setNodes } = useStoreActions();
 
   const mountNodeHandles = (nodeId: string, nodeXYPosition: XYPosition, nodeWidth: number, nodeHeight: number) => {
     const handleNodes: Node<HandleNodeData>[] = Object.values(Position).map((position) =>

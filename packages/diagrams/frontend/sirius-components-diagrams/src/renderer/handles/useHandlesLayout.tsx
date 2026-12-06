@@ -12,14 +12,14 @@
  *******************************************************************************/
 import { Edge, Node, useStoreApi, useUpdateNodeInternals } from '@xyflow/react';
 import { useCallback } from 'react';
-import { useStore } from '../../representation/useStore';
+import { useStoreActions } from '../../representation/useStore';
 import { EdgeData, NodeData } from '../DiagramRenderer.types';
 import { RawDiagram } from '../layout/layout.types';
 import { useSynchronizeLayoutData } from '../layout/useSynchronizeLayoutData';
 import { UseHandlesLayoutValue } from './useHandlesLayout.types';
 
 export const useHandlesLayout = (): UseHandlesLayoutValue => {
-  const { getEdges, setNodes } = useStore();
+  const { getEdges, setNodes } = useStoreActions();
   const { synchronizeLayoutData } = useSynchronizeLayoutData();
   const updateNodeInternals = useUpdateNodeInternals();
   const store = useStoreApi<Node<NodeData>, Edge<EdgeData>>();

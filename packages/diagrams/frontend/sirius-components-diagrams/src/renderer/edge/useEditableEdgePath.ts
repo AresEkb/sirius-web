@@ -12,7 +12,7 @@
  *******************************************************************************/
 import { Edge, Node } from '@xyflow/react';
 import { useCallback } from 'react';
-import { useStore } from '../../representation/useStore';
+import { useStoreActions } from '../../representation/useStore';
 import { EdgeData, NodeData } from '../DiagramRenderer.types';
 import { RawDiagram } from '../layout/layout.types';
 import { useSynchronizeLayoutData } from '../layout/useSynchronizeLayoutData';
@@ -20,7 +20,7 @@ import { DiagramNodeType } from '../node/NodeTypes.types';
 import { UseEditableEdgePathValue } from './useEditableEdgePath.types';
 
 export const useEditableEdgePath = (): UseEditableEdgePathValue => {
-  const { getEdges, getNodes, setEdges } = useStore();
+  const { getEdges, getNodes, setEdges } = useStoreActions();
   const { synchronizeLayoutData } = useSynchronizeLayoutData();
 
   const synchronizeEdgeLayoutData = useCallback(

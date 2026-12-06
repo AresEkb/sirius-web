@@ -12,7 +12,7 @@
  *******************************************************************************/
 import { Edge, Node, useStoreApi } from '@xyflow/react';
 import { useCallback } from 'react';
-import { useStore } from '../../representation/useStore';
+import { useStoreActions } from '../../representation/useStore';
 import { EdgeData, NodeData } from '../DiagramRenderer.types';
 import { MultiLabelEdgeData } from '../edge/MultiLabelEdge.types';
 import { RawDiagram } from '../layout/layout.types';
@@ -21,7 +21,7 @@ import { UseLabelResetSizeValue } from './useLabelResetSize.types';
 import { useLayout } from '../layout/useLayout';
 
 export const useLabelResetSize = (): UseLabelResetSizeValue => {
-  const { getEdges, getNodes, setEdges, setNodes } = useStore();
+  const { getEdges, getNodes, setEdges, setNodes } = useStoreActions();
   const { nodeLookup, edgeLookup } = useStoreApi<Node<NodeData>, Edge<EdgeData>>().getState();
   const { layout } = useLayout();
   const { synchronizeLayoutData } = useSynchronizeLayoutData();
