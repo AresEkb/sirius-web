@@ -90,8 +90,12 @@ export const Form = forwardRef<FormHandle | null, FormProps>(
     useFormHandle(state.selectedPage?.label ?? null, ref);
 
     useEffect(() => {
-      setState(() => {
-        const selectedPage: GQLPage | null = pages.find((page) => page.label === state.selectedPage?.label) ?? null;
+      setState((previous) => {
+        // Initial state already contains these pages; avoid rendering every widget twice.
+        if (previous.pages === pages) {
+          return previous;
+        }
+        const selectedPage: GQLPage | null = pages.find((page) => page.label === previous.selectedPage?.label) ?? null;
         if (selectedPage) {
           return { selectedPage, pages };
         }
