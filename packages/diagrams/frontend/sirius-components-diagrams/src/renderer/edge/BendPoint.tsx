@@ -11,8 +11,8 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 import { ReactFlowState, useStore } from '@xyflow/react';
-import { RefObject, useContext, useRef } from 'react';
-import Draggable, { DraggableData } from 'react-draggable';
+import { RefObject, useContext, useRef, useState } from 'react';
+import Draggable, { DraggableCore, DraggableData } from 'react-draggable';
 import { DiagramContext } from '../../contexts/DiagramContext';
 import { DiagramContextValue } from '../../contexts/DiagramContext.types';
 import { BendPointProps, TemporaryMovingLineProps } from './BendPoint.types';
@@ -64,13 +64,22 @@ export const TemporaryMovingLine = ({
 }: TemporaryMovingLineProps) => {
   const zoom = useStore(zoomSelector);
   const nodeRef = useRef<SVGRectElement>(null);
+  const moved = useRef(false);
+  const [dragging, setDragging] = useState(false);
+  const origin = useRef({ x, y, pointerX: 0, pointerY: 0 });
+  // Anchor the gesture to absolute pointer coordinates, independently of React commits.
+  const position = (data: DraggableData): DraggableData => ({
+    ...data,
+    x: origin.current.x + (direction === 'y' ? data.x - origin.current.pointerX : 0),
+    y: origin.current.y + (direction === 'x' ? data.y - origin.current.pointerY : 0),
+  });
   const { readOnly } = useContext<DiagramContextValue>(DiagramContext);
 
   if (readOnly) {
     return null;
   }
 
-  const segmentLengthWithoutBoundaries = segmentLength - 2;
+  const segmentLengthWithoutBoundaries = Math.max(0, segmentLength - 12);
 
   const minSegmentSize: number = 1;
   const baseSegmentSize: number = 8;
@@ -79,25 +88,47 @@ export const TemporaryMovingLine = ({
   const width = direction === 'x' ? segmentLengthWithoutBoundaries : segmentSize;
   const height = direction === 'y' ? segmentLengthWithoutBoundaries : segmentSize;
 
-  if (width < 0 || height < 0) {
-    return null;
-  }
-
   const offsetX = direction === 'x' ? -width / 2 : -segmentSize / 2;
   const offsetY = direction === 'y' ? -height / 2 : -segmentSize / 2;
   return (
-    <Draggable
-      position={{ x: x, y: y }}
-      positionOffset={{ x: offsetX, y: offsetY }}
+    <DraggableCore
       scale={zoom}
-      axis={direction === 'x' ? 'y' : 'x'}
-      onStart={(_e, eventData: DraggableData) => onDragStart(eventData, index, direction)}
-      onDrag={(_e, eventData: DraggableData) => onDrag(eventData, index, direction)}
-      onStop={(_e, eventData: DraggableData) => onDragStop(eventData, index)}
+      onStart={(_e, eventData: DraggableData) => {
+        setDragging(true);
+        moved.current = false;
+        origin.current = { x, y, pointerX: eventData.x, pointerY: eventData.y };
+        onDragStart(position(eventData), index, direction);
+      }}
+      onDrag={(_event, eventData) => {
+        moved.current ||= eventData.deltaX !== 0 || eventData.deltaY !== 0;
+        onDrag(position(eventData), index, direction);
+      }}
+      onStop={(event, eventData) => {
+        setDragging(false);
+        const ownerDocument = nodeRef.current?.ownerDocument;
+        if (moved.current && ownerDocument && event.type === 'mouseup' && 'button' in event) {
+          // A segment can shrink beneath the pointer. Ignore the resulting pane click, not the next user click.
+          const { button, clientX, clientY } = event;
+          const suppressReleaseClick = (click: MouseEvent) => {
+            if (click.detail > 0 && click.button === button && click.clientX === clientX && click.clientY === clientY) {
+              click.preventDefault();
+              click.stopPropagation();
+              cleanup();
+            }
+          };
+          const cleanup = () => ownerDocument.removeEventListener('click', suppressReleaseClick, true);
+          ownerDocument.addEventListener('click', suppressReleaseClick, true);
+          setTimeout(cleanup, 0);
+        }
+        onDragStop(position(eventData), index);
+      }}
       nodeRef={nodeRef as unknown as RefObject<HTMLElement>}>
       <rect
+        className={dragging ? 'react-draggable react-draggable-dragging' : 'react-draggable'}
+        transform={`translate(${x + offsetX}, ${y + offsetY})`}
         style={{
-          pointerEvents: 'all',
+          pointerEvents: segmentLengthWithoutBoundaries > 0 ? 'all' : 'none',
+          visibility: segmentLengthWithoutBoundaries > 0 ? 'visible' : 'hidden',
           cursor: `${direction === 'x' ? 'ns-resize' : 'ew-resize'}`,
         }}
         width={width}
@@ -106,6 +137,6 @@ export const TemporaryMovingLine = ({
         fill={'transparent'}
         data-testid={`temporary-moving-line-${index}`}
       />
-    </Draggable>
+    </DraggableCore>
   );
 };

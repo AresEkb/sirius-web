@@ -69,21 +69,20 @@ export const useEdgeDragStopHandler = (): UseEdgeDragStopHandlerValue => {
   const { synchronizeEdgeLayoutData } = useEditableEdgePath();
 
   const handleDragStop = (dragData: EdgeDragData): void => {
-    const { edgeId, originalGeometry, geometry, isSourceSegment, isTargetSegment } = dragData;
+    const { edgeId, originalGeometry, geometry, isSourceSegment, isTargetSegment, isSegmentDragged } = dragData;
     const edge = getEdges().find((candidate) => {
       return candidate.id === edgeId;
     });
     if (!edge?.data) {
       return;
     }
-    const newBendingPoint = cleanBendPoint(
-      [...geometry.bendingPoints].sort((a, b) => {
-        return a.pathOrder - b.pathOrder;
-      })
-    );
+    const orderedPoints = [...geometry.bendingPoints].sort((a, b) => a.pathOrder - b.pathOrder);
+    const newBendingPoint = isSegmentDragged
+      ? orderedPoints.map(({ x, y }) => ({ x, y }))
+      : cleanBendPoint(orderedPoints);
     const source = { ...geometry.source };
     const target = { ...geometry.target };
-    if (newBendingPoint.length === 0) {
+    if (!isSegmentDragged && newBendingPoint.length === 0) {
       if (isSourceSegment) {
         if (determineSegmentAxis(source, target) === 'x') source.y = target.y;
         else source.x = target.x;
@@ -103,9 +102,14 @@ export const useEdgeDragStopHandler = (): UseEdgeDragStopHandlerValue => {
       sourceNode &&
       (isSourceSegment || source.x !== originalGeometry.source.x || source.y !== originalGeometry.source.y)
     ) {
-      const newPosition = firstBendingPoint
-        ? getHandlePositionFromXYPosition(sourceNode, source, determineSegmentAxis(source, firstBendingPoint))
-        : null;
+      const newPosition =
+        firstBendingPoint || isSegmentDragged
+          ? getHandlePositionFromXYPosition(
+              sourceNode,
+              source,
+              determineSegmentAxis(source, firstBendingPoint ?? target)
+            )
+          : null;
       nodes = getNodesUpdatedWithHandles(
         nodes,
         sourceNode,
@@ -119,9 +123,14 @@ export const useEdgeDragStopHandler = (): UseEdgeDragStopHandlerValue => {
       targetNode &&
       (isTargetSegment || target.x !== originalGeometry.target.x || target.y !== originalGeometry.target.y)
     ) {
-      const newPosition = lastBendingPoint
-        ? getHandlePositionFromXYPosition(targetNode, target, determineSegmentAxis(target, lastBendingPoint))
-        : null;
+      const newPosition =
+        lastBendingPoint || isSegmentDragged
+          ? getHandlePositionFromXYPosition(
+              targetNode,
+              target,
+              determineSegmentAxis(target, lastBendingPoint ?? source)
+            )
+          : null;
       const updatedTargetNode =
         createGeometryNodeLookup(nodes, store.getState().nodeLookup).get(edge.target) ?? targetNode;
       nodes = getNodesUpdatedWithHandles(

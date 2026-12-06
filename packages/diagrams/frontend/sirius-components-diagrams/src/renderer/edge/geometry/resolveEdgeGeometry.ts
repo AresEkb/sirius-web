@@ -89,8 +89,10 @@ export const resolveEdgeGeometryInput = (
   if (!sourceHandle || !targetHandle) {
     return null;
   }
-  const sourcePosition = sourceHandle.position;
-  const targetPosition = targetHandle.position;
+  const sourcePosition =
+    sourceNode.data.connectionHandles.find((handle) => handle.id === sourceHandleId)?.position ?? sourceHandle.position;
+  const targetPosition =
+    targetNode.data.connectionHandles.find((handle) => handle.id === targetHandleId)?.position ?? targetHandle.position;
   const data = edge.data;
   const sourceLayoutHandler = nodeLayoutHandlers.find((nodeLayoutHandler) =>
     nodeLayoutHandler.canHandle(sourceNode as Node<NodeData, DiagramNodeType>)
@@ -290,7 +292,11 @@ export const getRenderedDiagram = (
     addOffset(edge.source, edge.sourceHandle, input.sourceAlignmentOffset);
     addOffset(edge.target, edge.targetHandle, input.targetAlignmentOffset);
     const geometry = dragData?.edgeId === edge.id ? dragData.geometry : computeEdgeGeometry(input);
-    return { ...edge, data: { ...edge.data, edgePath: geometry.path, rectilinearGeometry: geometry } };
+    return {
+      ...edge,
+      reconnectable: dragData?.edgeId === edge.id ? false : edge.reconnectable,
+      data: { ...edge.data, edgePath: geometry.path, rectilinearGeometry: geometry },
+    };
   });
   const renderedNodes = nodes.map((node) => {
     const handles = offsets.get(node.id);
