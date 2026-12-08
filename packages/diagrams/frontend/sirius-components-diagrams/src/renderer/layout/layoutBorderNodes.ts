@@ -46,11 +46,26 @@ export const getBorderNodeExtent = (
   return coordinateExtent;
 };
 
+const firstNodesById = (
+  nodes: Node<NodeData, DiagramNodeType>[]
+): Map<string | undefined, Node<NodeData, DiagramNodeType>> => {
+  const lookup = new Map<string | undefined, Node<NodeData, DiagramNodeType>>();
+  for (const node of nodes) {
+    const id = node.id;
+    if (!lookup.has(id)) {
+      lookup.set(id, node);
+    }
+  }
+  return lookup;
+};
+
 export const computeBorderNodeExtents = (nodes: Node<NodeData, DiagramNodeType>[]): void => {
+  let parents: ReturnType<typeof firstNodesById> | undefined;
   nodes
     .filter((node) => node.data.isBorderNode)
     .forEach((borderNode) => {
-      const parentNode = nodes.find((node) => node.id === borderNode.parentId);
+      parents ??= firstNodesById(nodes);
+      const parentNode = parents.get(borderNode.parentId);
       if (parentNode) {
         borderNode.extent = getBorderNodeExtent(parentNode, borderNode);
       }
@@ -58,10 +73,12 @@ export const computeBorderNodeExtents = (nodes: Node<NodeData, DiagramNodeType>[
 };
 
 export const computeBorderNodePositions = (nodes: Node<NodeData, DiagramNodeType>[]): void => {
+  let parents: ReturnType<typeof firstNodesById> | undefined;
   nodes
     .filter((node) => node.data.isBorderNode)
     .forEach((borderNode) => {
-      const parentNode = nodes.find((node) => node.id === borderNode.parentId);
+      parents ??= firstNodesById(nodes);
+      const parentNode = parents.get(borderNode.parentId);
       if (parentNode) {
         const newPosition = findBorderNodePosition(borderNode.position, borderNode, parentNode);
         borderNode.data.borderNodePosition = newPosition ?? borderNode.data.borderNodePosition;
@@ -261,6 +278,7 @@ export const computeBorderNodeLabelPosition = (
   nodes: Node<NodeData, DiagramNodeType>[],
   edges: Edge<EdgeData>[]
 ): void => {
+  let incidentNodes: Set<string> | undefined;
   nodes
     .filter((node) => node.data.isBorderNode)
     .forEach((borderNode) => {
@@ -268,7 +286,14 @@ export const computeBorderNodeLabelPosition = (
         borderNode.data.outsideLabels.BOTTOM_MIDDLE &&
         borderNode.data.outsideLabels.BOTTOM_MIDDLE.movedByUser === false
       ) {
-        const hasEdge = edges.some((edge) => edge.source === borderNode.id || edge.target === borderNode.id);
+        if (!incidentNodes) {
+          incidentNodes = new Set<string>();
+          for (const edge of edges) {
+            incidentNodes.add(edge.source);
+            incidentNodes.add(edge.target);
+          }
+        }
+        const hasEdge = incidentNodes.has(borderNode.id);
         switch (borderNode.data.borderNodePosition) {
           case BorderNodePosition.EAST:
             borderNode.data.outsideLabels.BOTTOM_MIDDLE.position.x =

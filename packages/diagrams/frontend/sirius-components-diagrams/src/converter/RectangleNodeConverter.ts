@@ -38,7 +38,8 @@ const toRectangularNode = (
   gqlParentNode: GQLNode<GQLNodeStyle> | null,
   nodeDescription: GQLNodeDescription,
   isBorderNode: boolean,
-  gqlEdges: GQLEdge[]
+  gqlEdges: GQLEdge[],
+  layoutLookup?: IConvertEngine['layoutLookup']
 ): Node<FreeFormNodeData> => {
   const {
     targetObjectId,
@@ -57,14 +58,16 @@ const toRectangularNode = (
     decorators,
   } = gqlNode;
 
-  const handleLayoutData: GQLHandleLayoutData[] = gqlDiagram.layoutData.nodeLayoutData
-    .filter((nodeLayoutData) => nodeLayoutData.id === id)
-    .flatMap((nodeLayoutData) => nodeLayoutData.handleLayoutData);
+  const handleLayoutData: GQLHandleLayoutData[] = layoutLookup
+    ? layoutLookup.handlesByNodeId.get(id) ?? []
+    : gqlDiagram.layoutData.nodeLayoutData
+        .filter((nodeLayoutData) => nodeLayoutData.id === id)
+        .flatMap((nodeLayoutData) => nodeLayoutData.handleLayoutData);
 
   const connectionHandles: ConnectionHandle[] = convertHandles(gqlNode.id, gqlEdges, handleLayoutData);
-  const gqlNodeLayoutData: GQLNodeLayoutData | undefined = gqlDiagram.layoutData.nodeLayoutData.find(
-    (nodeLayoutData) => nodeLayoutData.id === id
-  );
+  const gqlNodeLayoutData: GQLNodeLayoutData | undefined = layoutLookup
+    ? layoutLookup.nodeById.get(id)
+    : gqlDiagram.layoutData.nodeLayoutData.find((nodeLayoutData) => nodeLayoutData.id === id);
   const isNew = gqlNodeLayoutData === undefined;
   const resizedByUser = gqlNodeLayoutData?.resizedByUser ?? false;
   const movedByUser = gqlNodeLayoutData?.movedByUser ?? false;
@@ -83,7 +86,7 @@ const toRectangularNode = (
       borderStyle: convertLineStyle(style.borderStyle),
     },
     insideLabel: null,
-    outsideLabels: convertOutsideLabels(outsideLabels, gqlDiagram.layoutData.labelLayoutData),
+    outsideLabels: convertOutsideLabels(outsideLabels, gqlDiagram.layoutData.labelLayoutData, layoutLookup?.labelById),
     imageURL: null,
     faded: state === GQLViewModifier.Faded,
     pinned,
@@ -122,7 +125,9 @@ const toRectangularNode = (
     gqlDiagram.layoutData.labelLayoutData,
     data,
     `${style.borderSize}px ${style.borderStyle} ${style.borderColor}`,
-    gqlNode.childNodes?.some((child) => child.state !== GQLViewModifier.Hidden)
+    gqlNode.childNodes?.some((child) => child.state !== GQLViewModifier.Hidden),
+    undefined,
+    layoutLookup?.labelById
   );
 
   const node: Node<FreeFormNodeData> = {
@@ -180,19 +185,39 @@ export class RectangleNodeConverter implements INodeConverter {
     diagramDescription: GQLDiagramDescription,
     nodeDescriptions: GQLNodeDescription[]
   ) {
-    const nodeDescription = nodeDescriptions.find((description) => description.id === gqlNode.descriptionId);
+    const nodeDescription = convertEngine.descriptionLookup
+      ? convertEngine.descriptionLookup.first(nodeDescriptions, gqlNode.descriptionId)
+      : nodeDescriptions.find((description) => description.id === gqlNode.descriptionId);
     if (nodeDescription) {
-      nodes.push(toRectangularNode(gqlDiagram, gqlNode, parentNode, nodeDescription, isBorderNode, gqlEdges));
+      nodes.push(
+        toRectangularNode(
+          gqlDiagram,
+          gqlNode,
+          parentNode,
+          nodeDescription,
+          isBorderNode,
+          convertEngine.getIncidentEdges?.(gqlNode.id) ?? gqlEdges,
+          convertEngine.layoutLookup
+        )
+      );
     }
 
-    const borderNodeDescriptions: GQLNodeDescription[] = (nodeDescription?.borderNodeDescriptionIds ?? []).flatMap(
-      (nodeDescriptionId) =>
-        diagramDescription.nodeDescriptions.filter((nodeDescription) => nodeDescription.id === nodeDescriptionId)
-    );
-    const childNodeDescriptions: GQLNodeDescription[] = (nodeDescription?.childNodeDescriptionIds ?? []).flatMap(
-      (nodeDescriptionId) =>
-        diagramDescription.nodeDescriptions.filter((nodeDescription) => nodeDescription.id === nodeDescriptionId)
-    );
+    const borderNodeDescriptions: GQLNodeDescription[] = convertEngine.descriptionLookup
+      ? convertEngine.descriptionLookup.expand(
+          diagramDescription.nodeDescriptions,
+          nodeDescription?.borderNodeDescriptionIds ?? []
+        )
+      : (nodeDescription?.borderNodeDescriptionIds ?? []).flatMap((nodeDescriptionId) =>
+          diagramDescription.nodeDescriptions.filter((nodeDescription) => nodeDescription.id === nodeDescriptionId)
+        );
+    const childNodeDescriptions: GQLNodeDescription[] = convertEngine.descriptionLookup
+      ? convertEngine.descriptionLookup.expand(
+          diagramDescription.nodeDescriptions,
+          nodeDescription?.childNodeDescriptionIds ?? []
+        )
+      : (nodeDescription?.childNodeDescriptionIds ?? []).flatMap((nodeDescriptionId) =>
+          diagramDescription.nodeDescriptions.filter((nodeDescription) => nodeDescription.id === nodeDescriptionId)
+        );
 
     convertEngine.convertNodes(
       gqlDiagram,

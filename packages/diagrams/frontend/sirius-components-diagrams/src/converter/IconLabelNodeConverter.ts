@@ -38,7 +38,8 @@ const toIconLabelNode = (
   gqlParentNode: GQLNode<GQLNodeStyle> | null,
   nodeDescription: GQLNodeDescription,
   isBorderNode: boolean,
-  gqlEdges: GQLEdge[]
+  gqlEdges: GQLEdge[],
+  layoutLookup?: IConvertEngine['layoutLookup']
 ): Node<IconLabelNodeData> => {
   const {
     targetObjectId,
@@ -57,9 +58,9 @@ const toIconLabelNode = (
     decorators,
   } = gqlNode;
 
-  const gqlNodeLayoutData: GQLNodeLayoutData | undefined = gqlDiagram.layoutData.nodeLayoutData.find(
-    (nodeLayoutData) => nodeLayoutData.id === id
-  );
+  const gqlNodeLayoutData: GQLNodeLayoutData | undefined = layoutLookup
+    ? layoutLookup.nodeById.get(id)
+    : gqlDiagram.layoutData.nodeLayoutData.find((nodeLayoutData) => nodeLayoutData.id === id);
   const handleLayoutData: GQLHandleLayoutData[] = gqlNodeLayoutData?.handleLayoutData ?? [];
 
   const connectionHandles: ConnectionHandle[] = convertHandles(gqlNode.id, gqlEdges, handleLayoutData);
@@ -77,7 +78,7 @@ const toIconLabelNode = (
       background: style.background,
     },
     insideLabel: null,
-    outsideLabels: convertOutsideLabels(outsideLabels, gqlDiagram.layoutData.labelLayoutData),
+    outsideLabels: convertOutsideLabels(outsideLabels, gqlDiagram.layoutData.labelLayoutData, layoutLookup?.labelById),
     isBorderNode: isBorderNode,
     borderNodePosition: convertBorderNodePosition(gqlNode.initialBorderNodePosition),
     faded: state === GQLViewModifier.Faded,
@@ -115,7 +116,8 @@ const toIconLabelNode = (
     data,
     '',
     false,
-    '0 8px 0 8px'
+    '0 8px 0 8px',
+    layoutLookup?.labelById
   );
 
   const node: Node<IconLabelNodeData> = {
@@ -162,7 +164,7 @@ export class IconLabelNodeConverter implements INodeConverter {
   }
 
   handle(
-    _convertEngine: IConvertEngine,
+    convertEngine: IConvertEngine,
     gqlDiagram: GQLDiagram,
     gqlNode: GQLNode<GQLIconLabelNodeStyle>,
     gqlEdges: GQLEdge[],
@@ -172,9 +174,21 @@ export class IconLabelNodeConverter implements INodeConverter {
     _diagramDescription: GQLDiagramDescription,
     nodeDescriptions: GQLNodeDescription[]
   ) {
-    const nodeDescription = nodeDescriptions.find((description) => description.id === gqlNode.descriptionId);
+    const nodeDescription = convertEngine.descriptionLookup
+      ? convertEngine.descriptionLookup.first(nodeDescriptions, gqlNode.descriptionId)
+      : nodeDescriptions.find((description) => description.id === gqlNode.descriptionId);
     if (nodeDescription) {
-      nodes.push(toIconLabelNode(gqlDiagram, gqlNode, parentNode, nodeDescription, isBorderNode, gqlEdges));
+      nodes.push(
+        toIconLabelNode(
+          gqlDiagram,
+          gqlNode,
+          parentNode,
+          nodeDescription,
+          isBorderNode,
+          convertEngine.getIncidentEdges?.(gqlNode.id) ?? gqlEdges,
+          convertEngine.layoutLookup
+        )
+      );
     }
   }
 }

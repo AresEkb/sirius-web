@@ -42,15 +42,28 @@ export const convertHandles = (
   gqlEdges: GQLEdge[],
   handleLayoutData: GQLHandleLayoutData[]
 ): ConnectionHandle[] => {
+  let sourceLayoutByEdge: Map<string, GQLHandleLayoutData> | undefined;
+  let targetLayoutByEdge: Map<string, GQLHandleLayoutData> | undefined;
+  if (handleLayoutData.length > 2) {
+    sourceLayoutByEdge = new Map();
+    targetLayoutByEdge = new Map();
+    for (const layout of handleLayoutData) {
+      const byEdge =
+        layout.type === 'source' ? sourceLayoutByEdge : layout.type === 'target' ? targetLayoutByEdge : null;
+      if (byEdge && !byEdge.has(layout.edgeId)) byEdge.set(layout.edgeId, layout);
+    }
+  }
   const connectionHandles: ConnectionHandle[] = [];
   let sourceHandlesCounter = 0;
   let targetHandlesCounter = 0;
 
   gqlEdges.forEach((edge) => {
     if (edge.sourceId === elementId) {
-      const alreadyLaidOutSourceHandle = handleLayoutData.find(
-        (handleLayoutData) => handleLayoutData.edgeId === edge.id && handleLayoutData.type === 'source'
-      );
+      const alreadyLaidOutSourceHandle = sourceLayoutByEdge
+        ? sourceLayoutByEdge.get(edge.id)
+        : handleLayoutData.find(
+            (handleLayoutData) => handleLayoutData.edgeId === edge.id && handleLayoutData.type === 'source'
+          );
 
       connectionHandles.push({
         id: `handle--source--${elementId}--${sourceHandlesCounter}`,
@@ -71,9 +84,11 @@ export const convertHandles = (
     }
 
     if (edge.targetId === elementId) {
-      const alreadyLaidOutTargetHandle = handleLayoutData.find(
-        (handleLayoutData) => handleLayoutData.edgeId === edge.id && handleLayoutData.type === 'target'
-      );
+      const alreadyLaidOutTargetHandle = targetLayoutByEdge
+        ? targetLayoutByEdge.get(edge.id)
+        : handleLayoutData.find(
+            (handleLayoutData) => handleLayoutData.edgeId === edge.id && handleLayoutData.type === 'target'
+          );
 
       connectionHandles.push({
         id: `handle--target--${elementId}--${targetHandlesCounter}`,

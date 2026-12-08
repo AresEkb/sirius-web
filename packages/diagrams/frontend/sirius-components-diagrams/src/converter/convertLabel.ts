@@ -27,12 +27,15 @@ export const convertInsideLabel = (
   data: NodeData,
   borderStyle: string,
   hasVisibleChild: boolean = true,
-  padding: string = '8px 16px'
+  padding: string = '8px 16px',
+  labelLayoutById?: ReadonlyMap<string, GQLLabelLayoutData>
 ): InsideLabel | null => {
   if (!gqlInsideLabel) {
     return null;
   }
-  const labelLayoutData = gqlLabelLayoutData.find((labelLayoutData) => labelLayoutData.id === gqlInsideLabel.id);
+  const labelLayoutData = labelLayoutById
+    ? labelLayoutById.get(gqlInsideLabel.id)
+    : gqlLabelLayoutData.find((labelLayoutData) => labelLayoutData.id === gqlInsideLabel.id);
   const labelStyle = gqlInsideLabel.style;
   const insideLabel: InsideLabel = {
     id: gqlInsideLabel.id,
@@ -125,7 +128,8 @@ export const convertInsideLabel = (
 
 export const convertOutsideLabels = (
   gqlOutsideLabels: GQLOutsideLabel[],
-  gqlLabelLayoutData: GQLLabelLayoutData[]
+  gqlLabelLayoutData: GQLLabelLayoutData[],
+  labelLayoutById?: ReadonlyMap<string, GQLLabelLayoutData>
 ): OutsideLabels => {
   const outsideLabels: OutsideLabels = {};
   const reducer = (allOutsideLabels: OutsideLabels, gqlOutsideLabel: GQLOutsideLabel): OutsideLabels => {
@@ -137,7 +141,9 @@ export const convertOutsideLabels = (
       overflowStrategy,
     } = gqlOutsideLabel;
 
-    const labelLayoutData = gqlLabelLayoutData.find((labelLayoutData) => labelLayoutData.id === id);
+    const labelLayoutData = labelLayoutById
+      ? labelLayoutById.get(id)
+      : gqlLabelLayoutData.find((labelLayoutData) => labelLayoutData.id === id);
     allOutsideLabels[gqlOutsideLabel.outsideLabelLocation] = {
       id,
       text,

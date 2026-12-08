@@ -39,7 +39,8 @@ const toListNode = (
   gqlParentNode: GQLNode<GQLNodeStyle> | null,
   nodeDescription: GQLNodeDescription,
   isBorderNode: boolean,
-  gqlEdges: GQLEdge[]
+  gqlEdges: GQLEdge[],
+  layoutLookup?: IConvertEngine['layoutLookup']
 ): Node<ListNodeData> => {
   const {
     targetObjectId,
@@ -58,15 +59,17 @@ const toListNode = (
     decorators,
   } = gqlNode;
 
-  const handleLayoutData: GQLHandleLayoutData[] = gqlDiagram.layoutData.nodeLayoutData
-    .filter((nodeLayoutData) => nodeLayoutData.id === id)
-    .flatMap((nodeLayoutData) => nodeLayoutData.handleLayoutData);
+  const handleLayoutData: GQLHandleLayoutData[] = layoutLookup
+    ? layoutLookup.handlesByNodeId.get(id) ?? []
+    : gqlDiagram.layoutData.nodeLayoutData
+        .filter((nodeLayoutData) => nodeLayoutData.id === id)
+        .flatMap((nodeLayoutData) => nodeLayoutData.handleLayoutData);
 
   const connectionHandles: ConnectionHandle[] = convertHandles(gqlNode.id, gqlEdges, handleLayoutData);
 
-  const gqlNodeLayoutData: GQLNodeLayoutData | undefined = gqlDiagram.layoutData.nodeLayoutData.find(
-    (nodeLayoutData) => nodeLayoutData.id === id
-  );
+  const gqlNodeLayoutData: GQLNodeLayoutData | undefined = layoutLookup
+    ? layoutLookup.nodeById.get(id)
+    : gqlDiagram.layoutData.nodeLayoutData.find((nodeLayoutData) => nodeLayoutData.id === id);
   const isNew = gqlNodeLayoutData === undefined;
   const resizedByUser = gqlNodeLayoutData?.resizedByUser ?? false;
   const movedByUser = gqlNodeLayoutData?.movedByUser ?? false;
@@ -84,7 +87,7 @@ const toListNode = (
       borderStyle: convertLineStyle(style.borderStyle),
     },
     insideLabel: null,
-    outsideLabels: convertOutsideLabels(outsideLabels, gqlDiagram.layoutData.labelLayoutData),
+    outsideLabels: convertOutsideLabels(outsideLabels, gqlDiagram.layoutData.labelLayoutData, layoutLookup?.labelById),
     isBorderNode: isBorderNode,
     borderNodePosition: convertBorderNodePosition(gqlNode.initialBorderNodePosition),
     faded: state === GQLViewModifier.Faded,
@@ -129,7 +132,9 @@ const toListNode = (
     gqlDiagram.layoutData.labelLayoutData,
     data,
     `${style.borderSize}px ${style.borderStyle} ${style.borderColor}`,
-    gqlNode.childNodes?.some((child) => child.state !== GQLViewModifier.Hidden)
+    gqlNode.childNodes?.some((child) => child.state !== GQLViewModifier.Hidden),
+    undefined,
+    layoutLookup?.labelById
   );
 
   const node: Node<ListNodeData> = {
@@ -170,13 +175,18 @@ const toListNode = (
   return node;
 };
 
-const adaptChildrenBorderNodes = (nodes: Node<NodeData>[], gqlChildrenNodes: GQLNode<GQLNodeStyle>[]): void => {
-  const visibleChildrenNodes = nodes
-    .filter(
-      (child) =>
-        gqlChildrenNodes.map((gqlChild) => gqlChild.id).find((gqlChildId) => gqlChildId === child.id) !== undefined
-    )
-    .filter((child) => !child.hidden);
+const adaptChildrenBorderNodes = (
+  nodes: Node<NodeData>[],
+  gqlChildrenNodes: GQLNode<GQLNodeStyle>[],
+  getConvertedNodes?: IConvertEngine['getConvertedNodes']
+): void => {
+  const childIds = new Set(gqlChildrenNodes.map((child) => child.id).filter((id) => id !== undefined));
+  if (!childIds.size) return;
+  const children = getConvertedNodes
+    ? (getConvertedNodes(nodes, childIds) as Node<NodeData>[])
+    : nodes.filter((child) => childIds.has(child.id));
+  const visibleChildrenNodes = children.filter((child) => !child.hidden);
+
   visibleChildrenNodes.forEach((child, index) => {
     // Hide children node borders to prevent a 'bold' aspect, except for the bottom one to mark the separation between child
     child.data.style = {
@@ -212,19 +222,39 @@ export class ListNodeConverter implements INodeConverter {
     diagramDescription: GQLDiagramDescription,
     nodeDescriptions: GQLNodeDescription[]
   ) {
-    const nodeDescription = nodeDescriptions.find((description) => description.id === gqlNode.descriptionId);
+    const nodeDescription = convertEngine.descriptionLookup
+      ? convertEngine.descriptionLookup.first(nodeDescriptions, gqlNode.descriptionId)
+      : nodeDescriptions.find((description) => description.id === gqlNode.descriptionId);
     if (nodeDescription) {
-      nodes.push(toListNode(gqlDiagram, gqlNode, parentNode, nodeDescription, isBorderNode, gqlEdges));
+      nodes.push(
+        toListNode(
+          gqlDiagram,
+          gqlNode,
+          parentNode,
+          nodeDescription,
+          isBorderNode,
+          convertEngine.getIncidentEdges?.(gqlNode.id) ?? gqlEdges,
+          convertEngine.layoutLookup
+        )
+      );
     }
 
-    const borderNodeDescriptions: GQLNodeDescription[] = (nodeDescription?.borderNodeDescriptionIds ?? []).flatMap(
-      (nodeDescriptionId) =>
-        diagramDescription.nodeDescriptions.filter((nodeDescription) => nodeDescription.id === nodeDescriptionId)
-    );
-    const childNodeDescriptions: GQLNodeDescription[] = (nodeDescription?.childNodeDescriptionIds ?? []).flatMap(
-      (nodeDescriptionId) =>
-        diagramDescription.nodeDescriptions.filter((nodeDescription) => nodeDescription.id === nodeDescriptionId)
-    );
+    const borderNodeDescriptions: GQLNodeDescription[] = convertEngine.descriptionLookup
+      ? convertEngine.descriptionLookup.expand(
+          diagramDescription.nodeDescriptions,
+          nodeDescription?.borderNodeDescriptionIds ?? []
+        )
+      : (nodeDescription?.borderNodeDescriptionIds ?? []).flatMap((nodeDescriptionId) =>
+          diagramDescription.nodeDescriptions.filter((nodeDescription) => nodeDescription.id === nodeDescriptionId)
+        );
+    const childNodeDescriptions: GQLNodeDescription[] = convertEngine.descriptionLookup
+      ? convertEngine.descriptionLookup.expand(
+          diagramDescription.nodeDescriptions,
+          nodeDescription?.childNodeDescriptionIds ?? []
+        )
+      : (nodeDescription?.childNodeDescriptionIds ?? []).flatMap((nodeDescriptionId) =>
+          diagramDescription.nodeDescriptions.filter((nodeDescription) => nodeDescription.id === nodeDescriptionId)
+        );
 
     convertEngine.convertNodes(
       gqlDiagram,
@@ -242,6 +272,6 @@ export class ListNodeConverter implements INodeConverter {
       diagramDescription,
       borderNodeDescriptions
     );
-    adaptChildrenBorderNodes(nodes, gqlNode.childNodes ?? []);
+    adaptChildrenBorderNodes(nodes, gqlNode.childNodes ?? [], convertEngine.getConvertedNodes);
   }
 }

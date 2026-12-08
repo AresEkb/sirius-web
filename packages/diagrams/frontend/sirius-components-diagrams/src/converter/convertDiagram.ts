@@ -14,7 +14,7 @@
 import { Edge, HandleType, Node, ReactFlowState } from '@xyflow/react';
 import { GQLNodeDescription } from '../graphql/query/nodeDescriptionFragment.types';
 import { GQLReferencePosition } from '../graphql/subscription/diagramEventSubscription.types';
-import { GQLDiagram, GQLLabelLayoutData } from '../graphql/subscription/diagramFragment.types';
+import { GQLDiagram, GQLLabelLayoutData, GQLNodeLayoutData } from '../graphql/subscription/diagramFragment.types';
 import { GQLEdge } from '../graphql/subscription/edgeFragment.types';
 import { GQLLabel } from '../graphql/subscription/labelFragment.types';
 import {
@@ -47,23 +47,20 @@ import { ListNodeConverter } from './ListNodeConverter';
 import { RectangleNodeConverter } from './RectangleNodeConverter';
 import { convertEdgeType } from './convertEdge';
 import { convertContentStyle, convertLabelStyle } from './convertLabel';
+import {
+  indexConversionLayout,
+  indexConversionHandleLayouts,
+  createConversionDescriptionLookup,
+  createConvertedNodeLookup,
+  createUnusedConversionHandleSelector,
+} from './conversionLookup';
 import { createEdgeAnchorNode } from './edgeAnchorNodeFactory';
 
-const nodeDepth = (nodeId2node: Map<string, Node>, nodeId: string): number => {
-  const node = nodeId2node.get(nodeId);
-  let depth = 0;
-
-  let parentNode = node?.parentId ? nodeId2node.get(node.parentId) : undefined;
-  while (parentNode) {
-    depth = depth + 1;
-    parentNode = parentNode.parentId ? nodeId2node.get(parentNode.parentId) : undefined;
-  }
-
-  return depth;
-};
-
-const convertEdgeLabel = (gqlEdgeLabel: GQLLabel, gqlLabelLayoutData: GQLLabelLayoutData[]): EdgeLabel => {
-  const labelLayoutData = gqlLabelLayoutData.find((labelLayoutData) => labelLayoutData.id === gqlEdgeLabel.id);
+const convertEdgeLabel = (
+  gqlEdgeLabel: GQLLabel,
+  gqlLabelLayoutData: ReadonlyMap<string, GQLLabelLayoutData>
+): EdgeLabel => {
+  const labelLayoutData = gqlLabelLayoutData.get(gqlEdgeLabel.id);
   return {
     id: gqlEdgeLabel.id,
     text: gqlEdgeLabel.text,
@@ -105,10 +102,12 @@ export const isListLayoutStrategy = (strategy: ILayoutStrategy | undefined): str
   strategy?.kind === 'List';
 
 const getOrCreateAnchorNodeEdge = (
-  gqlDiagram: GQLDiagram,
+  _gqlDiagram: GQLDiagram,
   state: ReactFlowState<Node<NodeData>, Edge<EdgeData>>,
   type: HandleType,
-  gqlEdge: GQLEdge
+  gqlEdge: GQLEdge,
+  nodeLayoutById: ReadonlyMap<string, GQLNodeLayoutData>,
+  edgeLayoutById: ReadonlyMap<string, GQLEdgeLayoutData>
 ): Node<NodeData | EdgeAnchorNodeData> => {
   const id = gqlEdge.id;
   // This can be used to pre calculate the position of the edgeAnchorNode
@@ -116,13 +115,19 @@ const getOrCreateAnchorNodeEdge = (
     state.edgeLookup.get(gqlEdge.sourceId) || state.edgeLookup.get(gqlEdge.targetId) || null;
 
   // Today, we only have one EdgeAnchorNode per edge on edge (an edge can't have both its source and target on another edge)
-  const edgeLayoutData = gqlDiagram.layoutData.edgeLayoutData.find((layoutData) => layoutData.id === id)
-    ?.edgeAnchorLayoutData[0];
+  const edgeLayoutData = edgeLayoutById.get(id)?.edgeAnchorLayoutData[0];
 
   // We need to use the already rendered node in order to preserve its position and avoid flickering after a refresh
-  let edgeAnchorNode =
+  const nodeLayoutData = nodeLayoutById.get(id);
+  const edgeAnchorNode =
     state.nodeLookup.get(id) ||
-    createEdgeAnchorNode(gqlEdge, existingSourceTargetEdge, type, gqlDiagram.layoutData.nodeLayoutData, edgeLayoutData);
+    createEdgeAnchorNode(
+      gqlEdge,
+      existingSourceTargetEdge,
+      type,
+      nodeLayoutData ? [nodeLayoutData] : [],
+      edgeLayoutData
+    );
 
   return edgeAnchorNode;
 };
@@ -142,7 +147,35 @@ export const convertDiagram = (
   state: ReactFlowState<Node<NodeData>, Edge<EdgeData>>
 ): Diagram => {
   const nodes: Node<NodeData, DiagramNodeType>[] = [];
+  const edgeLayoutById = indexConversionLayout(gqlDiagram.layoutData.edgeLayoutData);
+  const labelLayoutById = indexConversionLayout(gqlDiagram.layoutData.labelLayoutData);
+  const nodeLayoutById = indexConversionLayout(gqlDiagram.layoutData.nodeLayoutData);
+  const borderIdsByParent = new WeakMap<GQLNode<GQLNodeStyle>, Set<string>>();
+  let incidentEdgesByNode: Map<string, GQLEdge[]> | undefined;
+  const noIncidentEdges: GQLEdge[] = [];
   const convertEngine: IConvertEngine = {
+    layoutLookup: {
+      nodeById: nodeLayoutById,
+      handlesByNodeId: indexConversionHandleLayouts(gqlDiagram.layoutData.nodeLayoutData),
+      labelById: labelLayoutById,
+    },
+    descriptionLookup: createConversionDescriptionLookup(),
+    getConvertedNodes: createConvertedNodeLookup(),
+    getIncidentEdges(nodeId) {
+      if (!incidentEdgesByNode) {
+        incidentEdgesByNode = new Map();
+        const add = (id: string, edge: GQLEdge) => {
+          let edges = incidentEdgesByNode!.get(id);
+          if (!edges) incidentEdgesByNode!.set(id, (edges = []));
+          edges.push(edge);
+        };
+        for (const edge of gqlDiagram.edges) {
+          add(edge.sourceId, edge);
+          if (edge.targetId !== edge.sourceId) add(edge.targetId, edge);
+        }
+      }
+      return incidentEdgesByNode.get(nodeId) ?? noIncidentEdges;
+    },
     convertNodes(
       gqlDiagram: GQLDiagram,
       gqlNodesToConvert: GQLNode<GQLNodeStyle>[],
@@ -151,6 +184,14 @@ export const convertDiagram = (
       diagramDescription: GQLDiagramDescription,
       nodeDescriptions: GQLNodeDescription[]
     ) {
+      let borderIds: Set<string> | undefined;
+      if (parentNode) {
+        borderIds = borderIdsByParent.get(parentNode);
+        if (!borderIds) {
+          borderIds = new Set((parentNode.borderNodes ?? []).map((node) => node.id));
+          borderIdsByParent.set(parentNode, borderIds);
+        }
+      }
       gqlNodesToConvert.forEach((node) => {
         const nodeConverter: INodeConverter | undefined = [
           ...defaultNodeConverters,
@@ -158,7 +199,7 @@ export const convertDiagram = (
         ].find((handler) => handler.canHandle(node));
 
         if (nodeConverter) {
-          const isBorderNode: boolean = !!parentNode?.borderNodes?.map((borderNode) => borderNode.id).includes(node.id);
+          const isBorderNode: boolean = borderIds?.has(node.id) ?? false;
           nodeConverter.handle(
             this,
             gqlDiagram,
@@ -187,10 +228,8 @@ export const convertDiagram = (
   const nodeId2node = new Map<string, Node<NodeData>>();
   nodes.forEach((node) => nodeId2node.set(node.id, node));
 
-  const nodeId2Depth = new Map<string, number>();
-  nodes.forEach((node) => nodeId2Depth.set(node.id, nodeDepth(nodeId2node, node.id)));
-
-  let usedHandles: string[] = [];
+  const usedHandles = new Set<string | null | undefined>();
+  const selectUnusedHandle = createUnusedConversionHandleSelector(usedHandles);
 
   let edges: Edge<EdgeData>[] = gqlDiagram.edges.map((gqlEdge) => {
     let sourceNode: Node<NodeData> | undefined = nodeId2node.get(gqlEdge.sourceId);
@@ -201,7 +240,7 @@ export const convertDiagram = (
     if (!sourceNode) {
       //If the node used as an anchor was not converted already
       if (!nodeId2node.get(gqlEdge.sourceId)) {
-        sourceNode = getOrCreateAnchorNodeEdge(gqlDiagram, state, 'source', gqlEdge);
+        sourceNode = getOrCreateAnchorNodeEdge(gqlDiagram, state, 'source', gqlEdge, nodeLayoutById, edgeLayoutById);
         if (sourceNode) {
           nodeId2node.set(sourceNode.id, sourceNode);
           nodes.push(sourceNode);
@@ -211,7 +250,7 @@ export const convertDiagram = (
 
     if (!targetNode) {
       if (!nodeId2node.get(gqlEdge.targetId)) {
-        targetNode = getOrCreateAnchorNodeEdge(gqlDiagram, state, 'target', gqlEdge);
+        targetNode = getOrCreateAnchorNodeEdge(gqlDiagram, state, 'target', gqlEdge, nodeLayoutById, edgeLayoutById);
         if (targetNode) {
           nodeId2node.set(targetNode.id, targetNode);
           nodes.push(targetNode);
@@ -219,9 +258,7 @@ export const convertDiagram = (
       }
     }
 
-    const edgeLayoutData: GQLEdgeLayoutData | undefined = gqlDiagram.layoutData.edgeLayoutData.find(
-      (layoutData) => layoutData.id === gqlEdge.id
-    );
+    const edgeLayoutData: GQLEdgeLayoutData | undefined = edgeLayoutById.get(gqlEdge.id);
 
     let strokeDasharray: string | undefined = undefined;
     if (gqlEdge.style.lineStyle === 'Dash') {
@@ -253,25 +290,20 @@ export const convertDiagram = (
     };
 
     if (gqlEdge.beginLabel) {
-      data.beginLabel = convertEdgeLabel(gqlEdge.beginLabel, gqlDiagram.layoutData.labelLayoutData);
+      data.beginLabel = convertEdgeLabel(gqlEdge.beginLabel, labelLayoutById);
     }
     if (gqlEdge.centerLabel) {
-      data.label = convertEdgeLabel(gqlEdge.centerLabel, gqlDiagram.layoutData.labelLayoutData);
+      data.label = convertEdgeLabel(gqlEdge.centerLabel, labelLayoutById);
     }
     if (gqlEdge.endLabel) {
-      data.endLabel = convertEdgeLabel(gqlEdge.endLabel, gqlDiagram.layoutData.labelLayoutData);
+      data.endLabel = convertEdgeLabel(gqlEdge.endLabel, labelLayoutById);
     }
 
-    const sourceHandle = sourceNode?.data.connectionHandles
-      .filter((connectionHandle) => connectionHandle.type === 'source')
-      .find((connectionHandle) => !usedHandles.find((usedHandle) => usedHandle === connectionHandle.id));
-
-    const targetHandle = targetNode?.data.connectionHandles
-      .filter((connectionHandle) => connectionHandle.type === 'target')
-      .find((connectionHandle) => !usedHandles.find((usedHandle) => usedHandle === connectionHandle.id));
-
+    const sourceHandle = selectUnusedHandle(sourceNode, 'source');
+    const targetHandle = selectUnusedHandle(targetNode, 'target');
     if (sourceHandle?.id && targetHandle?.id) {
-      usedHandles.push(sourceHandle?.id, targetHandle.id);
+      usedHandles.add(sourceHandle.id);
+      usedHandles.add(targetHandle.id);
     }
 
     return {
