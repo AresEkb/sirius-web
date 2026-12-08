@@ -78,6 +78,7 @@ import { useSynchronizeLayoutData } from './layout/useSynchronizeLayoutData';
 import { MiniMapContext } from './mini-map/MiniMapContext';
 import { MiniMapContextValue } from './mini-map/MiniMapContext.types';
 import { useMoveChange } from './move/useMoveChange';
+import { preserveNodeInteractionState } from './node/preserveNodeInteractionState';
 import { useNodeType } from './node/useNodeType';
 import { DiagramPalette } from './palette/DiagramPalette';
 import { useReconnectEdge } from './reconnect-edge/useReconnectEdge';
@@ -185,20 +186,7 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
         });
       });
 
-      setNodes((previousNodes) => {
-        return convertedDiagram.nodes.map((convertedNode) => {
-          const previousNode = previousNodes.find((n) => n.id === convertedNode.id);
-          if (previousNode) {
-            convertedNode.selected = previousNode.selected;
-            convertedNode.data.isLastNodeSelected = previousNode.data.isLastNodeSelected;
-            convertedNode.data.isDraggedNode = previousNode.data.isDraggedNode;
-            convertedNode.data.isDragNodeSource = previousNode.data.isDragNodeSource;
-            convertedNode.data.isDropNodeTarget = previousNode.data.isDropNodeTarget;
-            convertedNode.data.isDropNodeCandidate = previousNode.data.isDropNodeCandidate;
-          }
-          return convertedNode;
-        });
-      });
+      setNodes((previousNodes) => preserveNodeInteractionState(convertedDiagram.nodes, previousNodes, true));
     } else if (cause === 'refresh') {
       const previousDiagram: RawDiagram = {
         nodes,
@@ -317,18 +305,7 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
           setEdges(newEdges);
         }
 
-        setNodes((previousNodes) => {
-          return newNodes.map((newNode) => {
-            const previousNode = previousNodes.find((n) => n.id === newNode.id);
-            if (previousNode) {
-              newNode.data.isDraggedNode = previousNode.data.isDraggedNode;
-              newNode.data.isDragNodeSource = previousNode.data.isDragNodeSource;
-              newNode.data.isDropNodeTarget = previousNode.data.isDropNodeTarget;
-              newNode.data.isDropNodeCandidate = previousNode.data.isDropNodeCandidate;
-            }
-            return newNode;
-          });
-        });
+        setNodes((previousNodes) => preserveNodeInteractionState(newNodes, previousNodes));
         layoutOnBoundsChange(transformedNodeChanges, { nodes: newNodes, edges: newEdges });
       }
     },

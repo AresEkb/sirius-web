@@ -13,15 +13,10 @@
 import { Edge, Node, NodeChange, Position, getConnectedEdges, useStoreApi } from '@xyflow/react';
 import { useCallback } from 'react';
 import { useDiagramDescription } from '../../contexts/useDiagramDescription';
+import { createHandlePositionUpdateBatch } from './handlePositionUpdateBatch';
 import { useStore } from '../../representation/useStore';
 import { BorderNodePosition, EdgeData, NodeData } from '../DiagramRenderer.types';
-import {
-  getEdgeParameters,
-  getEdgeParametersWhileMoving,
-  getHandlePositionFromNodeAndPath,
-  getUpdatedConnectionHandle,
-  getUpdatedConnectionHandles,
-} from '../edge/EdgeLayout';
+import { getEdgeParameters, getEdgeParametersWhileMoving, getHandlePositionFromNodeAndPath } from '../edge/EdgeLayout';
 import {
   computeBorderNodeXYPositionFromBorderNodePosition,
   convertPositionToBorderNodePosition,
@@ -66,12 +61,53 @@ export const useHandleChange = (): UseHandleChangeValue => {
       const nodeId2ConnectionHandles = new Map<string, ConnectionHandle[]>();
       const borderNodeId2NewPosition = new Map<string, BorderNodePosition>();
       const borderNodeId2ConnectionHandles = new Map<string, ConnectionHandle[]>();
-      changes.filter(isMoving).forEach((nodeDraggingChange) => {
-        const movingNode = nodes.find((node) => nodeDraggingChange.id === node.id && !node.data.pinned);
+      const handles = createHandlePositionUpdateBatch();
+      const movingChanges = changes.filter(isMoving);
+      let lastChangeIndex: Map<string, number> | undefined;
+      let eligibleById: Map<string, Node<NodeData>> | undefined;
+      let firstBorderChild: Map<string | undefined, Node<NodeData>> | undefined;
+      let incidentEdges: Map<string, Edge<EdgeData>[]> | undefined;
+      if (movingChanges.length > 1) {
+        lastChangeIndex = new Map();
+        movingChanges.forEach((change, index) => lastChangeIndex!.set(change.id, index));
+        if (lastChangeIndex.size > 1) {
+          eligibleById = new Map();
+          firstBorderChild = new Map();
+          for (const node of nodes) {
+            if (!node.data.pinned && !eligibleById.has(node.id)) eligibleById.set(node.id, node);
+            if (node.data.isBorderNode && !firstBorderChild.has(node.parentId))
+              firstBorderChild.set(node.parentId, node);
+          }
+        }
+      }
+      const incidentFor = (node: Node<NodeData>) => {
+        if (!eligibleById) return getConnectedEdges([node], getEdges());
+        if (!incidentEdges) {
+          incidentEdges = new Map();
+          for (const edge of getEdges()) {
+            let outgoing = incidentEdges.get(edge.source);
+            if (!outgoing) incidentEdges.set(edge.source, (outgoing = []));
+            outgoing.push(edge);
+            if (edge.target !== edge.source) {
+              let incoming = incidentEdges.get(edge.target);
+              if (!incoming) incidentEdges.set(edge.target, (incoming = []));
+              incoming.push(edge);
+            }
+          }
+        }
+        return incidentEdges.get(node.id) ?? [];
+      };
+      movingChanges.forEach((nodeDraggingChange, index) => {
+        if (lastChangeIndex && lastChangeIndex.get(nodeDraggingChange.id) !== index) return;
+        const movingNode = eligibleById
+          ? eligibleById.get(nodeDraggingChange.id)
+          : nodes.find((node) => nodeDraggingChange.id === node.id && !node.data.pinned);
         if (movingNode) {
-          const borderNodeChild = nodes.find((node) => node.data.isBorderNode && node.parentId === movingNode.id);
+          const borderNodeChild = firstBorderChild
+            ? firstBorderChild.get(movingNode.id)
+            : nodes.find((node) => node.data.isBorderNode && node.parentId === movingNode.id);
           if (borderNodeChild) {
-            const connectedEdges = getConnectedEdges([borderNodeChild], getEdges());
+            const connectedEdges = incidentFor(borderNodeChild);
             connectedEdges.forEach((edge) => {
               const { sourceHandle, targetHandle } = edge;
               const sourceNode = nodeLookup.get(edge.source);
@@ -89,21 +125,21 @@ export const useHandleChange = (): UseHandleChangeValue => {
                 if (sourceNode?.data.isBorderNode && !sourceNode.data.movedByUser) {
                   borderNodeId2ConnectionHandles.set(
                     sourceNode.id,
-                    getUpdatedConnectionHandle(sourceNode, sourcePosition, sourceHandle, 'source')
+                    handles.update(sourceNode, sourcePosition, sourceHandle, 'source')
                   );
                   borderNodeId2NewPosition.set(sourceNode.id, convertPositionToBorderNodePosition(sourcePosition));
                 }
                 if (targetNode?.data.isBorderNode && !targetNode.data.movedByUser) {
                   borderNodeId2ConnectionHandles.set(
                     targetNode.id,
-                    getUpdatedConnectionHandle(targetNode, targetPosition, targetHandle, 'target')
+                    handles.update(targetNode, targetPosition, targetHandle, 'target')
                   );
                   borderNodeId2NewPosition.set(targetNode.id, convertPositionToBorderNodePosition(targetPosition));
                 }
               }
             });
           }
-          const connectedEdges = getConnectedEdges([movingNode], getEdges());
+          const connectedEdges = incidentFor(movingNode);
           connectedEdges.forEach((edge) => {
             const { sourceHandle, targetHandle } = edge;
             const sourceNode = nodeLookup.get(edge.source);
@@ -134,14 +170,8 @@ export const useHandleChange = (): UseHandleChangeValue => {
                 targetPosition = getEdgeAnchorNodePosition(targetPosition, targetNode, baseEdge, movingNode);
               }
 
-              const { sourceConnectionHandles, targetConnectionHandles } = getUpdatedConnectionHandles(
-                sourceNode,
-                targetNode,
-                sourcePosition,
-                targetPosition,
-                sourceHandle,
-                targetHandle
-              );
+              const sourceConnectionHandles = handles.update(sourceNode, sourcePosition, sourceHandle, 'source');
+              const targetConnectionHandles = handles.update(targetNode, targetPosition, targetHandle, 'target');
 
               nodeId2ConnectionHandles.set(sourceNode.id, sourceConnectionHandles);
               nodeId2ConnectionHandles.set(targetNode.id, targetConnectionHandles);
@@ -150,46 +180,38 @@ export const useHandleChange = (): UseHandleChangeValue => {
         }
       });
 
-      return nodes.reduce((updatedNodes: Node<NodeData>[], node: Node<NodeData>, _index, nodeArray) => {
+      const updatedNodes: Node<NodeData, DiagramNodeType>[] = [];
+      for (const node of nodes) {
         const connectionHandles = nodeId2ConnectionHandles.get(node.id);
         if (connectionHandles) {
-          return [
-            ...updatedNodes,
-            {
-              ...node,
-              data: {
-                ...node.data,
-                connectionHandles: connectionHandles,
-              },
-            },
-          ];
+          updatedNodes.push({ ...node, data: { ...node.data, connectionHandles } });
+          continue;
         }
         const newBorderNodePosition = borderNodeId2NewPosition.get(node.id);
         if (newBorderNodePosition !== undefined) {
-          const newXYPosition = computeBorderNodeXYPositionFromBorderNodePosition(
+          const position = computeBorderNodeXYPositionFromBorderNodePosition(
             node,
-            nodeArray,
+            nodes,
             updatedNodes,
             newBorderNodePosition,
             nodeLookup
           );
-          if (newXYPosition) {
-            return [
-              ...updatedNodes,
-              {
-                ...node,
-                position: newXYPosition,
-                data: {
-                  ...node.data,
-                  connectionHandles: borderNodeId2ConnectionHandles.get(node.id) || node.data.connectionHandles,
-                  borderNodePosition: newBorderNodePosition,
-                },
+          if (position) {
+            updatedNodes.push({
+              ...node,
+              position,
+              data: {
+                ...node.data,
+                connectionHandles: borderNodeId2ConnectionHandles.get(node.id) ?? node.data.connectionHandles,
+                borderNodePosition: newBorderNodePosition,
               },
-            ];
+            });
+            continue;
           }
         }
-        return [...updatedNodes, node];
-      }, []);
+        updatedNodes.push(node);
+      }
+      return updatedNodes;
     },
     [getEdges]
   );

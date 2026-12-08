@@ -39,14 +39,18 @@ import {
 /**
  * It requires that nodes are already positioned
  */
-export const computeNodesBox = (allVisibleNodes: Node<NodeData>[], nodes: Node<NodeData>[]): Rect => {
+export const computeNodesBox = (
+  allVisibleNodes: Node<NodeData>[],
+  nodes: Node<NodeData>[],
+  childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
+): Rect => {
   if (nodes.length <= 0) {
     return boxToRect({ x: 0, y: 0, x2: 0, y2: 0 });
   }
 
   const contentBox: Box = nodes.reduce<Box>(
     (currentBox, node) => {
-      const bounds = getNodeFootprint(allVisibleNodes, node);
+      const bounds = getNodeFootprint(allVisibleNodes, node, childrenByParent);
       const nodeBox = rectToBox({
         x: bounds.x,
         y: bounds.y,
@@ -83,16 +87,17 @@ export const getChildNodePosition = (
   child: Node<NodeData>,
   headerHeightFootprint: number,
   borderWidth: number,
-  previousSibling?: Node<NodeData>
+  previousSibling?: Node<NodeData>,
+  childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
 ): XYPosition => {
-  const maxWestBorderNodeWidth = getChildren(child, allVisibleNodes)
+  const maxWestBorderNodeWidth = getChildren(child, allVisibleNodes, childrenByParent)
     .filter(isWestBorderNode)
-    .map((borderNode) => getNodeFootprint(allVisibleNodes, borderNode).width || 0)
+    .map((borderNode) => getNodeFootprint(allVisibleNodes, borderNode, childrenByParent).width || 0)
     .reduce((a, b) => Math.max(a, b), 0);
 
-  const maxNorthBorderNodeHeight = getChildren(child, allVisibleNodes)
+  const maxNorthBorderNodeHeight = getChildren(child, allVisibleNodes, childrenByParent)
     .filter(isNorthBorderNode)
-    .map((borderNode) => getNodeFootprint(allVisibleNodes, borderNode).height || 0)
+    .map((borderNode) => getNodeFootprint(allVisibleNodes, borderNode, childrenByParent).height || 0)
     .reduce((a, b) => Math.max(a, b), 0);
 
   if (!previousSibling) {
@@ -101,9 +106,9 @@ export const getChildNodePosition = (
       y: borderWidth + rectangularNodePadding + headerHeightFootprint + maxNorthBorderNodeHeight,
     };
   } else {
-    const previousSiblingsMaxEastBorderNodeWidth = getChildren(previousSibling, allVisibleNodes)
+    const previousSiblingsMaxEastBorderNodeWidth = getChildren(previousSibling, allVisibleNodes, childrenByParent)
       .filter(isEastBorderNode)
-      .map((borderNode) => getNodeFootprint(allVisibleNodes, borderNode).width || 0)
+      .map((borderNode) => getNodeFootprint(allVisibleNodes, borderNode, childrenByParent).width || 0)
       .reduce((a, b) => Math.max(a, b), 0);
 
     return {
@@ -157,10 +162,14 @@ export const getInsideLabelWidthConstraint = (insideLabel: InsideLabel | null): 
  * @param node the node used to compute the footprint
  * @returns the rect that represents the node footprint
  */
-const getNodeFootprint = (allVisibleNodes: Node<NodeData>[], node: Node<NodeData>): Rect => {
-  const borderNodes = allVisibleNodes
-    .filter((visibleNode) => visibleNode.parentId === node.id)
-    .filter((visibleNode) => visibleNode.data.isBorderNode);
+const getNodeFootprint = (
+  allVisibleNodes: Node<NodeData>[],
+  node: Node<NodeData>,
+  childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
+): Rect => {
+  const borderNodes = getChildren(node, allVisibleNodes, childrenByParent).filter(
+    (visibleNode) => visibleNode.data.isBorderNode
+  );
 
   const footPrint: Box = [node, ...borderNodes].reduce<Box>(
     (currentFootPrint, child) => {
@@ -211,40 +220,61 @@ const spreadPositionedNodesFromNonPositionedNodes = (
   };
 };
 
-const getLowestSibling = (
+/**
+ * A side-local maximum, initialized only when a new port needs placement.
+ * Previous nodes can alias children being laid out: update one deduplicated leaf
+ * after each write instead of rescanning every previous sibling for every port.
+ * Ordered ties and the original reduction's first/seed NaN behavior are retained.
+ */
+const createSiblingIndex = (
   siblings: Node<NodeData>[],
   previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>,
-  index: number
-): Node<NodeData> | undefined => {
-  return siblings
-    .map((borderNode) => previousNodesById.get(borderNode.id))
-    .reduce<Node<NodeData> | undefined>((lowestBorderNode, borderNode) => {
-      if (!borderNode) return lowestBorderNode;
-      if (!lowestBorderNode) return borderNode;
-
-      const borderNodeBottom = borderNode.position.y + (borderNode.height ?? 0);
-      const lowestBorderNodeBottom = lowestBorderNode.position.y + (lowestBorderNode.height ?? 0);
-
-      return borderNodeBottom > lowestBorderNodeBottom ? borderNode : lowestBorderNode;
-    }, siblings[index - 1]);
-};
-
-const getRightMostSibling = (
-  siblings: Node<NodeData>[],
-  previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>,
-  index: number
-): Node<NodeData> | undefined => {
-  return siblings
-    .map((borderNode) => previousNodesById.get(borderNode.id))
-    .reduce<Node<NodeData> | undefined>((rightMostBorderNode, borderNode) => {
-      if (!borderNode) return rightMostBorderNode;
-      if (!rightMostBorderNode) return borderNode;
-
-      const borderNodeRight = borderNode.position.x + (borderNode.width ?? 0);
-      const rightMostBorderNodeRight = rightMostBorderNode.position.x + (rightMostBorderNode.width ?? 0);
-
-      return borderNodeRight > rightMostBorderNodeRight ? borderNode : rightMostBorderNode;
-    }, siblings[index - 1]);
+  axis: 'x' | 'y'
+) => {
+  const dimension = axis === 'x' ? 'width' : 'height';
+  const end = (node: Node<NodeData>) => node.position[axis] + (node[dimension] ?? 0);
+  let indexes: Map<Node<NodeData>, number> | undefined;
+  let first: Node<NodeData> | undefined;
+  let offset = 1;
+  let tree: (Node<NodeData> | undefined)[] = [];
+  const maximum = (left: Node<NodeData> | undefined, right: Node<NodeData> | undefined) =>
+    !left || (right && end(right) > end(left)) ? right : left;
+  const leaf = (node: Node<NodeData>) => (Number.isNaN(end(node)) ? undefined : node);
+  const initialize = () => {
+    indexes = new Map();
+    for (const sibling of siblings) {
+      const previous = previousNodesById.get(sibling.id);
+      if (previous && !indexes.has(previous)) indexes.set(previous, indexes.size);
+    }
+    while (offset < indexes.size) offset *= 2;
+    tree = new Array(offset * 2);
+    for (const [previous, index] of indexes) {
+      if (!first) first = previous;
+      tree[offset + index] = leaf(previous);
+    }
+    for (let i = offset - 1; i > 0; i--) tree[i] = maximum(tree[i * 2], tree[i * 2 + 1]);
+  };
+  const update = (node: Node<NodeData>) => {
+    const index = indexes?.get(node);
+    if (index !== undefined) {
+      let i = offset + index;
+      tree[i] = leaf(node);
+      while (i > 1) {
+        i = Math.floor(i / 2);
+        tree[i] = maximum(tree[i * 2], tree[i * 2 + 1]);
+      }
+    }
+  };
+  return {
+    update,
+    get: (seed: Node<NodeData> | undefined, child: Node<NodeData>) => {
+      if (!indexes) initialize();
+      update(child); // The caller has already assigned the new child's initial position.
+      if (seed && Number.isNaN(end(seed))) return seed;
+      if (!seed && first && Number.isNaN(end(first))) return first;
+      return maximum(seed, tree[1]);
+    },
+  };
 };
 
 /**
@@ -290,6 +320,7 @@ export const setBorderNodesPosition = (
     });
   } else {
     const borderNodesEast = borderNodes.filter(isEastBorderNode);
+    const siblingsEast = createSiblingIndex(borderNodesEast, previousNodesById, 'y');
     borderNodesEast.forEach((child, index) => {
       const previousBorderNode = previousNodesById.get(child.id);
       const previousPosition = computePreviousPosition(previousBorderNode, child);
@@ -304,16 +335,18 @@ export const setBorderNodesPosition = (
         };
       } else {
         child.position = { x: nodeToLayout.width ?? 0, y: defaultNodeMargin };
-        const previousSibling = getLowestSibling(borderNodesEast, previousNodesById, index);
+        const previousSibling = siblingsEast.get(borderNodesEast[index - 1], child);
         if (previousSibling) {
           child.position = { ...child.position, y: previousSibling.position.y + (previousSibling.height ?? 0) + gap };
           child.extent = getBorderNodeExtent(nodeToLayout, child);
         }
       }
       child.position.x = child.position.x - borderNodeOffset;
+      siblingsEast.update(child);
     });
 
     const borderNodesWest = borderNodes.filter(isWestBorderNode);
+    const siblingsWest = createSiblingIndex(borderNodesWest, previousNodesById, 'y');
     borderNodesWest.forEach((child, index) => {
       const previousBorderNode = previousNodesById.get(child.id);
       const previousPosition = computePreviousPosition(previousBorderNode, child);
@@ -328,15 +361,17 @@ export const setBorderNodesPosition = (
         };
       } else {
         child.position = { x: 0 - (child.width ?? 0), y: defaultNodeMargin };
-        const previousSibling = getLowestSibling(borderNodesWest, previousNodesById, index);
+        const previousSibling = siblingsWest.get(borderNodesWest[index - 1], child);
         if (previousSibling) {
           child.position = { ...child.position, y: previousSibling.position.y + (previousSibling.height ?? 0) + gap };
         }
       }
       child.position.x = child.position.x + borderNodeOffset;
+      siblingsWest.update(child);
     });
 
     const borderNodesSouth = borderNodes.filter(isSouthBorderNode);
+    const siblingsSouth = createSiblingIndex(borderNodesSouth, previousNodesById, 'x');
     borderNodesSouth.forEach((child, index) => {
       const previousBorderNode = previousNodesById.get(child.id);
       const previousPosition = computePreviousPosition(previousBorderNode, child);
@@ -351,16 +386,18 @@ export const setBorderNodesPosition = (
         };
       } else {
         child.position = { x: defaultNodeMargin, y: nodeToLayout.height ?? 0 };
-        const previousSibling = getRightMostSibling(borderNodesSouth, previousNodesById, index);
+        const previousSibling = siblingsSouth.get(borderNodesSouth[index - 1], child);
         if (previousSibling) {
           child.position = { ...child.position, x: previousSibling.position.x + (previousSibling.width ?? 0) + gap };
           child.extent = getBorderNodeExtent(nodeToLayout, child);
         }
       }
       child.position.y = child.position.y - borderNodeOffset;
+      siblingsSouth.update(child);
     });
 
     const borderNodesNorth = borderNodes.filter(isNorthBorderNode);
+    const siblingsNorth = createSiblingIndex(borderNodesNorth, previousNodesById, 'x');
     borderNodesNorth.forEach((child, index) => {
       const previousBorderNode = previousNodesById.get(child.id);
       const previousPosition = computePreviousPosition(previousBorderNode, child);
@@ -375,12 +412,13 @@ export const setBorderNodesPosition = (
         };
       } else {
         child.position = { x: defaultNodeMargin, y: 0 - (child.height ?? 0) };
-        const previousSibling = getRightMostSibling(borderNodesNorth, previousNodesById, index);
+        const previousSibling = siblingsNorth.get(borderNodesNorth[index - 1], child);
         if (previousSibling) {
           child.position = { ...child.position, x: previousSibling.position.x + (previousSibling.width ?? 0) + gap };
         }
       }
       child.position.y = child.position.y + borderNodeOffset;
+      siblingsNorth.update(child);
     });
   }
 };
@@ -399,17 +437,18 @@ export const setBorderNodesPosition = (
 export const getNorthBorderNodeFootprintWidth = (
   allVisibleNodes: Node<NodeData>[],
   borderNodes: Node<NodeData>[],
-  previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>
+  previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>,
+  childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
 ): number => {
   const northBorderNodes = borderNodes.filter(isNorthBorderNode);
   const { positionedNodes: previousBorderNodes, nonPositionedNodes: nonPositionedBorderNode } =
     spreadPositionedNodesFromNonPositionedNodes(northBorderNodes, previousNodesById);
-  const previousBorderNodeFootprint = computeNodesBox(allVisibleNodes, previousBorderNodes);
+  const previousBorderNodeFootprint = computeNodesBox(allVisibleNodes, previousBorderNodes, childrenByParent);
 
   return nonPositionedBorderNode.reduce<number>(
     (accumulatedSideWidth, currentBorderNode, currentBordernodeIndex) =>
       accumulatedSideWidth +
-      (getNodeFootprint(allVisibleNodes, currentBorderNode).width ?? 0) +
+      (getNodeFootprint(allVisibleNodes, currentBorderNode, childrenByParent).width ?? 0) +
       (currentBordernodeIndex < nonPositionedBorderNode.length - 1 ? gap : 0), // WARN: Once getNodeFootprint will take the margin into account, we will have to merge the footprint margin of two siblings next to each other and remove the next line under.
     // WARN: Because computeNodeBox rely on getNodeFootprint which do not take the margin into account we must add the margin twice.
     // This will be updated once footprint will take the margin into account
@@ -431,17 +470,18 @@ export const getNorthBorderNodeFootprintWidth = (
 export const getSouthBorderNodeFootprintWidth = (
   allVisibleNodes: Node<NodeData>[],
   borderNodes: Node<NodeData>[],
-  previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>
+  previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>,
+  childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
 ): number => {
   const southBorderNodes = borderNodes.filter(isSouthBorderNode);
   const { positionedNodes: previousBorderNodes, nonPositionedNodes: nonPositionedBorderNode } =
     spreadPositionedNodesFromNonPositionedNodes(southBorderNodes, previousNodesById);
-  const previousBorderNodeFootprint = computeNodesBox(allVisibleNodes, previousBorderNodes);
+  const previousBorderNodeFootprint = computeNodesBox(allVisibleNodes, previousBorderNodes, childrenByParent);
 
   return nonPositionedBorderNode.reduce<number>(
     (accumulatedSideWidth, currentBorderNode, currentBordernodeIndex) =>
       accumulatedSideWidth +
-      (getNodeFootprint(allVisibleNodes, currentBorderNode).width ?? 0) + // WARN: Once getNodeFootprint will take the margin into account, we will have to merge the footprint margin of two siblings next to each other and remove the next line under.
+      (getNodeFootprint(allVisibleNodes, currentBorderNode, childrenByParent).width ?? 0) + // WARN: Once getNodeFootprint will take the margin into account, we will have to merge the footprint margin of two siblings next to each other and remove the next line under.
       (currentBordernodeIndex < nonPositionedBorderNode.length - 1 ? gap : 0),
     // WARN: Because computeNodeBox rely on getNodeFootprint which do not take the margin into account we must add the margin twice.
     // This will be updated once footprint will take the margin into account
@@ -463,17 +503,18 @@ export const getSouthBorderNodeFootprintWidth = (
 export const getEastBorderNodeFootprintHeight = (
   allVisibleNodes: Node<NodeData>[],
   borderNodes: Node<NodeData>[],
-  previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>
+  previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>,
+  childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
 ): number => {
   const eastBorderNodes = borderNodes.filter(isEastBorderNode);
   const { positionedNodes: previousBorderNodes, nonPositionedNodes: nonPositionedBorderNode } =
     spreadPositionedNodesFromNonPositionedNodes(eastBorderNodes, previousNodesById);
-  const previousBorderNodeFootprint = computeNodesBox(allVisibleNodes, previousBorderNodes);
+  const previousBorderNodeFootprint = computeNodesBox(allVisibleNodes, previousBorderNodes, childrenByParent);
 
   return nonPositionedBorderNode.reduce<number>(
     (accumulatedSideHeight, currentBorderNode, currentBordernodeIndex) =>
       accumulatedSideHeight +
-      (getNodeFootprint(allVisibleNodes, currentBorderNode).height ?? 0) +
+      (getNodeFootprint(allVisibleNodes, currentBorderNode, childrenByParent).height ?? 0) +
       (currentBordernodeIndex < nonPositionedBorderNode.length - 1 ? gap : 0), // WARN: Once getNodeFootprint will take the margin into account, we will have to merge the footprint margin of two siblings next to each other and remove the next line under.
     // WARN: Because computeNodeBox rely on getNodeFootprint which do not take the margin into account we must add the margin twice.
     // This will be updated once footprint will take the margin into account
@@ -495,17 +536,18 @@ export const getEastBorderNodeFootprintHeight = (
 export const getWestBorderNodeFootprintHeight = (
   allVisibleNodes: Node<NodeData>[],
   borderNodes: Node<NodeData>[],
-  previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>
+  previousNodesById: Map<string, Node<NodeData, DiagramNodeType>>,
+  childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
 ): number => {
   const westBorderNodes = borderNodes.filter(isWestBorderNode);
   const { positionedNodes: previousBorderNodes, nonPositionedNodes: nonPositionedBorderNode } =
     spreadPositionedNodesFromNonPositionedNodes(westBorderNodes, previousNodesById);
-  const previousBorderNodeFootprint = computeNodesBox(allVisibleNodes, previousBorderNodes);
+  const previousBorderNodeFootprint = computeNodesBox(allVisibleNodes, previousBorderNodes, childrenByParent);
 
   return nonPositionedBorderNode.reduce<number>(
     (accumulatedSideHeight, currentBorderNode, currentBordernodeIndex) =>
       accumulatedSideHeight +
-      (getNodeFootprint(allVisibleNodes, currentBorderNode).height ?? 0) +
+      (getNodeFootprint(allVisibleNodes, currentBorderNode, childrenByParent).height ?? 0) +
       (currentBordernodeIndex < nonPositionedBorderNode.length - 1 ? gap : 0), // WARN: Once getNodeFootprint will take the margin into account, we will have to merge the footprint margin of two siblings next to each other and remove the next line under.
     // WARN: Because computeNodeBox rely on getNodeFootprint which do not take the margin into account we must add the margin twice.
     // This will be updated once footprint will take the margin into account
@@ -513,8 +555,14 @@ export const getWestBorderNodeFootprintHeight = (
   );
 };
 
-export const getChildren = (node: Node<NodeData>, allVisibleNodes: Node<NodeData>[]): Node<NodeData>[] => {
-  return allVisibleNodes.filter((child) => child.parentId === node.id);
+export const getChildren = (
+  node: Node<NodeData>,
+  allVisibleNodes: Node<NodeData>[],
+  childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
+): Node<NodeData>[] => {
+  return childrenByParent
+    ? [...(childrenByParent.get(node.id) ?? [])]
+    : allVisibleNodes.filter((child) => child.parentId === node.id);
 };
 
 export const applyRatioOnNewNodeSizeValue = (node: Node<NodeData>) => {
@@ -705,10 +753,12 @@ export const computeNewlyNodePosition = (
 ): Node<NodeData, DiagramNodeType>[] => {
   let newlyAddedNodes: Node<NodeData, DiagramNodeType>[] = [];
   if (referencePosition) {
+    const previousIds = new Set(previousNodes.map((node) => node.id));
+    const referenceNode = nodes.find((node) => node.id === referencePosition.parentId);
     newlyAddedNodes = nodes
-      .filter((node) => !previousNodes.map((n) => n.id).find((n) => n === node.id))
+      .filter((node) => !node.id || !previousIds.has(node.id))
       .filter((node) => {
-        const referencedNode = nodes.find((n) => n.id === referencePosition?.parentId);
+        const referencedNode = referenceNode;
         return (
           (!referencedNode && !node.parentId) ||
           referencedNode?.parentId === node.parentId ||

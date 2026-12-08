@@ -202,11 +202,13 @@ export const computeBorderNodeXYPositionFromBorderNodePosition = (
   if (node.data.borderNodePosition !== newBorderNodePosition) {
     const parentNode = nodeLookup.get(node.parentId ?? '');
     if (parentNode) {
+      const updatedById = new Map<string, Node<NodeData>>();
+      for (const updated of nodesBeingUpdated) if (!updatedById.has(updated.id)) updatedById.set(updated.id, updated);
       const siblingNodes = nodes
         .filter((n) => n.data.isBorderNode)
         .filter((n) => n.parentId === parentNode.id)
         .map((n) => {
-          const nodeBeingUpdated = nodesBeingUpdated.find((n2) => n2.id === n.id);
+          const nodeBeingUpdated = updatedById.get(n.id);
           return nodeBeingUpdated ? nodeBeingUpdated : n;
         })
         .filter((n) => n.data.borderNodePosition === newBorderNodePosition);

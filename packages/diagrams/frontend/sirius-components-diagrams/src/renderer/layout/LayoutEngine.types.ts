@@ -18,6 +18,7 @@ import { DiagramNodeType } from '../node/NodeTypes.types';
 import { ForcedDimensions, LabelSize, RawDiagram } from './layout.types';
 
 export interface ILayoutEngine {
+  getChildrenIndex?(visibleNodes: Node<NodeData>[]): ReadonlyMap<string, readonly Node<NodeData>[]> | undefined;
   /**
    * Measures the inside label within the available content width, or returns null when no measurement is available.
    *

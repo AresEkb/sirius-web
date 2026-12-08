@@ -117,6 +117,7 @@ export class ListNodeLayoutHandler implements INodeLayoutHandler<ListNodeData> {
     borderWidth: number,
     forceDimensions?: ForcedDimensions
   ) {
+    const childrenByParent = layoutEngine.getChildrenIndex?.(visibleNodes);
     const previousNodesById: Map<string, Node<NodeData, DiagramNodeType>> = new Map(
       (previousDiagram?.nodes ?? []).map((previousNode) => [previousNode.id, previousNode])
     );
@@ -127,12 +128,14 @@ export class ListNodeLayoutHandler implements INodeLayoutHandler<ListNodeData> {
     const northBorderNodeFootprintWidth = getNorthBorderNodeFootprintWidth(
       visibleNodes,
       borderNodes,
-      previousNodesById
+      previousNodesById,
+      childrenByParent
     );
     const southBorderNodeFootprintWidth = getSouthBorderNodeFootprintWidth(
       visibleNodes,
       borderNodes,
-      previousNodesById
+      previousNodesById,
+      childrenByParent
     );
 
     const previousNode: Node<NodeData, DiagramNodeType> | undefined = (previousDiagram?.nodes ?? []).find(
@@ -207,7 +210,7 @@ export class ListNodeLayoutHandler implements INodeLayoutHandler<ListNodeData> {
       }
     });
 
-    const childrenContentBox = computeNodesBox(visibleNodes, directNodesChildren);
+    const childrenContentBox = computeNodesBox(visibleNodes, directNodesChildren, childrenByParent);
     // Growing a child while preserving its ratio can expand its width beyond the shared width.
     node.width = Math.max(forceDimensions?.width ?? node.width ?? 0, childrenContentBox.width + borderWidth * 2);
 
@@ -216,12 +219,14 @@ export class ListNodeLayoutHandler implements INodeLayoutHandler<ListNodeData> {
     const eastBorderNodeFootprintHeight = getEastBorderNodeFootprintHeight(
       visibleNodes,
       borderNodes,
-      previousNodesById
+      previousNodesById,
+      childrenByParent
     );
     const westBorderNodeFootprintHeight = getWestBorderNodeFootprintHeight(
       visibleNodes,
       borderNodes,
-      previousNodesById
+      previousNodesById,
+      childrenByParent
     );
     const nodeMinComputeHeight = Math.max(
       directChildrenAwareNodeHeight,

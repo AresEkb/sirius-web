@@ -77,6 +77,7 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
     borderWidth: number,
     forceDimensions?: ForcedDimensions
   ) {
+    const childrenByParent = layoutEngine.getChildrenIndex?.(visibleNodes);
     const previousNodesById: Map<string, Node<NodeData, DiagramNodeType>> = new Map(
       (previousDiagram?.nodes ?? []).map((previousNode) => [previousNode.id, previousNode])
     );
@@ -85,20 +86,29 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
     const borderNodes = directChildren.filter((node) => node.data.isBorderNode);
     const contentChildren = directChildren.filter((child) => !child.data.isBorderNode);
 
-    this.positionChildrenHorizontally(previousNodesById, visibleNodes, contentChildren, newlyAddedNodes, borderWidth);
+    this.positionChildrenHorizontally(
+      previousNodesById,
+      visibleNodes,
+      contentChildren,
+      newlyAddedNodes,
+      borderWidth,
+      childrenByParent
+    );
 
     // Update node to layout size
-    let childrenContentBox = computeNodesBox(visibleNodes, contentChildren);
+    let childrenContentBox = computeNodesBox(visibleNodes, contentChildren, childrenByParent);
     const directChildrenAwareNodeWidth = childrenContentBox.x + childrenContentBox.width + rectangularNodePadding;
     const northBorderNodeFootprintWidth = getNorthBorderNodeFootprintWidth(
       visibleNodes,
       borderNodes,
-      previousNodesById
+      previousNodesById,
+      childrenByParent
     );
     const southBorderNodeFootprintWidth = getSouthBorderNodeFootprintWidth(
       visibleNodes,
       borderNodes,
-      previousNodesById
+      previousNodesById,
+      childrenByParent
     );
     const labelOnlyWidth =
       rectangularNodePadding + getInsideLabelWidthConstraint(node.data.insideLabel) + rectangularNodePadding;
@@ -125,9 +135,10 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
       contentChildren,
       newlyAddedNodes,
       borderWidth,
-      headerHeightFootprint
+      headerHeightFootprint,
+      childrenByParent
     );
-    childrenContentBox = computeNodesBox(visibleNodes, contentChildren);
+    childrenContentBox = computeNodesBox(visibleNodes, contentChildren, childrenByParent);
 
     // WARN: the label is not used for the height because children are already position under the label
     const directChildrenAwareNodeHeight =
@@ -135,12 +146,14 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
     const eastBorderNodeFootprintHeight = getEastBorderNodeFootprintHeight(
       visibleNodes,
       borderNodes,
-      previousNodesById
+      previousNodesById,
+      childrenByParent
     );
     const westBorderNodeFootprintHeight = getWestBorderNodeFootprintHeight(
       visibleNodes,
       borderNodes,
-      previousNodesById
+      previousNodesById,
+      childrenByParent
     );
 
     const minComputedHeight =
@@ -203,7 +216,8 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
     visibleNodes: Node<NodeData, DiagramNodeType>[],
     contentChildren: Node<NodeData, DiagramNodeType>[],
     newlyAddedNodes: Node<NodeData, DiagramNodeType>[],
-    borderWidth: number
+    borderWidth: number,
+    childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
   ): void {
     contentChildren.forEach((child, index) => {
       const previousChild = previousNodesById.get(child.id);
@@ -215,7 +229,7 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
       } else if (previousChildPosition) {
         x = Math.max(previousChildPosition.x, borderWidth + rectangularNodePadding);
       } else {
-        x = getChildNodePosition(visibleNodes, child, 0, borderWidth, contentChildren[index - 1]).x;
+        x = getChildNodePosition(visibleNodes, child, 0, borderWidth, contentChildren[index - 1], childrenByParent).x;
       }
       child.position = { ...child.position, x };
     });
@@ -227,7 +241,8 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
     contentChildren: Node<NodeData, DiagramNodeType>[],
     newlyAddedNodes: Node<NodeData, DiagramNodeType>[],
     borderWidth: number,
-    headerHeightFootprint: number
+    headerHeightFootprint: number,
+    childrenByParent?: ReadonlyMap<string, readonly Node<NodeData>[]>
   ): void {
     contentChildren.forEach((child) => {
       const previousNode = previousNodesById.get(child.id);
@@ -248,7 +263,14 @@ export class FreeFormNodeLayoutHandler implements INodeLayoutHandler<FreeFormNod
           child.position = { ...child.position, x: borderWidth + rectangularNodePadding };
         }
       } else {
-        const { y } = getChildNodePosition(visibleNodes, child, headerHeightFootprint, borderWidth);
+        const { y } = getChildNodePosition(
+          visibleNodes,
+          child,
+          headerHeightFootprint,
+          borderWidth,
+          undefined,
+          childrenByParent
+        );
         child.position = { ...child.position, y };
       }
     });
