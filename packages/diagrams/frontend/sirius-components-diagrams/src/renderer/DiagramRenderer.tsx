@@ -78,6 +78,7 @@ import { useSynchronizeLayoutData } from './layout/useSynchronizeLayoutData';
 import { MiniMapContext } from './mini-map/MiniMapContext';
 import { MiniMapContextValue } from './mini-map/MiniMapContext.types';
 import { useMoveChange } from './move/useMoveChange';
+import { useStableDiagramCallbacks } from './useStableDiagramCallbacks';
 import { useNodeType } from './node/useNodeType';
 import { DiagramPalette } from './palette/DiagramPalette';
 import { useReconnectEdge } from './reconnect-edge/useReconnectEdge';
@@ -458,5 +459,6 @@ export const DiagramRenderer = memo(({ diagramRefreshedEventPayload }: DiagramRe
     reactFlowProps = customizer(reactFlowProps);
   });
 
+  reactFlowProps = useStableDiagramCallbacks(reactFlowProps);
   return <ReactFlow {...reactFlowProps} ref={ref} />;
 });

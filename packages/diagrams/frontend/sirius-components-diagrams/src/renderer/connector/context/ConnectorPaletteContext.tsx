@@ -12,7 +12,7 @@
  *******************************************************************************/
 
 import { ReactFlowState, useStore } from '@xyflow/react';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ConnectorPaletteContextProviderProps,
   ConnectorPaletteContextProviderState,
@@ -66,28 +66,36 @@ export const ConnectorPaletteContextProvider = ({ children }: ConnectorPaletteCo
     }
   }, [state.isOpened]);
 
-  const setCandidateDescriptionIds = (candidateDescriptionIds: string[]) => {
-    setState((prevState) => ({
-      ...prevState,
-      candidateDescriptionIds,
-    }));
-  };
+  const setCandidateDescriptionIds = useCallback((candidateDescriptionIds: string[]) => {
+    setState((prevState) => {
+      const previous = prevState.candidateDescriptionIds;
+      if (
+        previous.length === candidateDescriptionIds.length &&
+        previous.every((id, index) => id === candidateDescriptionIds[index])
+      )
+        return prevState;
+      return { ...prevState, candidateDescriptionIds };
+    });
+  }, []);
 
   const isConnectionInProgress = useStore((state) => isConnectionInProgressSelector(state));
   return (
     <ConnectorPaletteContext.Provider
-      value={{
-        x: state.x,
-        y: state.y,
-        isOpened: state.isOpened,
-        sourceDiagramElementId: state.sourceDiagramElementId,
-        targetDiagramElementId: state.targetDiagramElementId,
-        candidateDescriptionIds: state.candidateDescriptionIds,
-        isConnectionInProgress,
-        showConnectorPalette: showPalette,
-        hideConnectorPalette: hidePalette,
-        setCandidateDescriptionIds,
-      }}>
+      value={useMemo(
+        () => ({
+          x: state.x,
+          y: state.y,
+          isOpened: state.isOpened,
+          sourceDiagramElementId: state.sourceDiagramElementId,
+          targetDiagramElementId: state.targetDiagramElementId,
+          candidateDescriptionIds: state.candidateDescriptionIds,
+          isConnectionInProgress,
+          showConnectorPalette: showPalette,
+          hideConnectorPalette: hidePalette,
+          setCandidateDescriptionIds,
+        }),
+        [state, isConnectionInProgress, showPalette, hidePalette, setCandidateDescriptionIds]
+      )}>
       {children}
     </ConnectorPaletteContext.Provider>
   );

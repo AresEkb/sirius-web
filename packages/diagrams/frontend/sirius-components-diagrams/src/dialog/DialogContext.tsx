@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Obeo and others.
+ * Copyright (c) 2024, 2026 Obeo and others.
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v2.0
  * which accompanies this distribution, and is available at
@@ -12,7 +12,7 @@
  *******************************************************************************/
 
 import { useData } from '@eclipse-sirius/sirius-components-core';
-import React, { useContext, useState } from 'react';
+import React, { useCallback, useContext, useMemo, useState } from 'react';
 import { DiagramContext } from '../contexts/DiagramContext';
 import { DiagramContextValue } from '../contexts/DiagramContext.types';
 import { DialogContextProviderState, DialogContextValue, ToolVariable } from './DialogContext.types';
@@ -41,16 +41,19 @@ export const DialogContextProvider = ({ children }) => {
 
   const { data: dialogContributions } = useData<DiagramDialogContribution[]>(diagramDialogContributionExtensionPoint);
 
-  const showDialog = (
-    dialogDescriptionId: string,
-    variables: DiagramDialogVariable[],
-    onConfirm: (variables: ToolVariable[]) => void,
-    onClose: () => void
-  ) => {
-    if (!state.open) {
-      setState({ open: true, dialogDescriptionId, variables, onConfirm, onClose });
-    }
-  };
+  const showDialog = useCallback(
+    (
+      dialogDescriptionId: string,
+      variables: DiagramDialogVariable[],
+      onConfirm: (variables: ToolVariable[]) => void,
+      onClose: () => void
+    ) => {
+      if (!state.open) {
+        setState({ open: true, dialogDescriptionId, variables, onConfirm, onClose });
+      }
+    },
+    [state.open]
+  );
 
   const onFinish = (toolVariables: ToolVariable[]) => {
     state.onConfirm(toolVariables);
@@ -82,7 +85,7 @@ export const DialogContextProvider = ({ children }) => {
     }
   }
   return (
-    <DialogContext.Provider value={{ isOpened: state.open, showDialog }}>
+    <DialogContext.Provider value={useMemo(() => ({ isOpened: state.open, showDialog }), [state.open, showDialog])}>
       {children}
       {state.open && DialogComponent && <DialogComponent {...dialogComponentProps} />}
     </DialogContext.Provider>

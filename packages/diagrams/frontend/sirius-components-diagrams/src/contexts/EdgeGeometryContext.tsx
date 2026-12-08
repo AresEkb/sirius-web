@@ -12,7 +12,7 @@
  *******************************************************************************/
 
 import { Edge, Node, useStoreApi } from '@xyflow/react';
-import { createContext, useCallback, useContext } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { useStore } from '../representation/useStore';
 import { EdgeData, NodeData } from '../renderer/DiagramRenderer.types';
 import { initializeEdgeDrag, moveBendingPoint, moveTemporaryLine } from '../renderer/edge/geometry/edgeGeometry';
@@ -155,5 +155,20 @@ export const EdgeGeometryContextProvider = ({ children }: EdgeGeometryContextPro
     cancelDrag,
   };
 
-  return <EdgeGeometryContext.Provider value={value}>{children}</EdgeGeometryContext.Provider>;
+  const handlers = useRef(value);
+  useLayoutEffect(() => {
+    handlers.current = value;
+  }, [value]);
+  const stableValue = useMemo<EdgeGeometryContextValue>(
+    () => ({
+      onDragStart: (...args) => handlers.current.onDragStart(...args),
+      onBendingPointDrag: (...args) => handlers.current.onBendingPointDrag(...args),
+      onBendingPointDragStop: (...args) => handlers.current.onBendingPointDragStop(...args),
+      onTemporaryLineDrag: (...args) => handlers.current.onTemporaryLineDrag(...args),
+      onTemporaryLineDragStop: (...args) => handlers.current.onTemporaryLineDragStop(...args),
+      cancelDrag: (...args) => handlers.current.cancelDrag(...args),
+    }),
+    []
+  );
+  return <EdgeGeometryContext.Provider value={stableValue}>{children}</EdgeGeometryContext.Provider>;
 };
