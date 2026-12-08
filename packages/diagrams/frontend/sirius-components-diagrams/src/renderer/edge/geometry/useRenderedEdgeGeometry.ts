@@ -11,8 +11,8 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 
-import { Edge, Node, useStore as useReactFlowStore, useStoreApi } from '@xyflow/react';
-import { useContext, useEffect, useMemo } from 'react';
+import { Edge, Node, useStore as useReactFlowStore } from '@xyflow/react';
+import { useContext, useEffect, useMemo, useRef } from 'react';
 import { DiagramContext } from '../../../contexts/DiagramContext';
 import { DiagramContextValue } from '../../../contexts/DiagramContext.types';
 import { EdgeGeometryContext } from '../../../contexts/EdgeGeometryContext';
@@ -22,12 +22,15 @@ import { NodeTypeContextValue } from '../../../contexts/NodeContext.types';
 import { useStore } from '../../../representation/useStore';
 import { EdgeData, NodeData } from '../../DiagramRenderer.types';
 import { RenderedDiagram } from './edgeGeometry.types';
-import { getRenderedDiagram } from './resolveEdgeGeometry';
+import { createEdgeMeasurementSelector } from './edgeMeasurementSelector';
+import { getRenderedDiagram, RenderedEdgeCache, MeasurementCache } from './resolveEdgeGeometry';
 import { setConnectionHandlesHidden } from './useEdgeDragStopHandler';
 
 /** Derives drawing geometry and cleans up transient edge interactions. */
 export const useRenderedEdgeGeometry = (nodes: Node<NodeData>[], edges: Edge<EdgeData>[]): RenderedDiagram => {
-  const store = useStoreApi<Node<NodeData>, Edge<EdgeData>>();
+  const renderedEdgeCache = useRef<RenderedEdgeCache>(new WeakMap());
+  const measurementCache = useRef<MeasurementCache>(new Map());
+  const previousRendered = useRef<RenderedDiagram | null>(null);
   const { readOnly } = useContext<DiagramContextValue>(DiagramContext);
   const { cancelDrag } = useContext<EdgeGeometryContextValue>(EdgeGeometryContext);
   const { setNodes } = useStore();
@@ -58,28 +61,39 @@ export const useRenderedEdgeGeometry = (nodes: Node<NodeData>[], edges: Edge<Edg
     }
   }, [dragData?.edgeId, readOnly, draggedEdge?.selected, cancelDrag]);
   const { nodeLayoutHandlers } = useContext<NodeTypeContextValue>(NodeTypeContext);
-  const trackedIds = new Set(
-    edges
-      .filter((edge) => {
-        return edge.type === 'manhattan';
-      })
-      .flatMap((edge) => {
-        return [edge.source, edge.target];
-      })
+  const measurementSelector = useMemo(
+    () =>
+      createEdgeMeasurementSelector(
+        new Set(edges.filter((edge) => edge.type === 'manhattan').flatMap((edge) => [edge.source, edge.target]))
+      ),
+    [edges]
   );
-  const measurementSignature = useReactFlowStore((flow): string => {
-    return JSON.stringify(
-      [...trackedIds].map((id) => {
-        const node = flow.nodeLookup.get(id);
-        return [id, node?.width, node?.height, node?.internals.positionAbsolute, node?.internals.handleBounds];
-      })
-    );
-  });
-  const measuredNodes = useMemo(() => {
-    return new Map(store.getState().nodeLookup);
-  }, [store, measurementSignature]);
+  const measuredNodes = useReactFlowStore(measurementSelector);
 
   return useMemo(() => {
-    return getRenderedDiagram(nodes, edges, measuredNodes, nodeLayoutHandlers, dragData);
+    const next = getRenderedDiagram(
+      nodes,
+      edges,
+      measuredNodes,
+      nodeLayoutHandlers,
+      dragData,
+      renderedEdgeCache.current,
+      measurementCache.current
+    );
+    const previous = previousRendered.current;
+    if (previous) {
+      if (
+        next.nodes.length === previous.nodes.length &&
+        next.nodes.every((node, index) => node === previous.nodes[index])
+      )
+        next.nodes = previous.nodes;
+      if (
+        next.edges.length === previous.edges.length &&
+        next.edges.every((edge, index) => edge === previous.edges[index])
+      )
+        next.edges = previous.edges;
+    }
+    previousRendered.current = next;
+    return next;
   }, [nodes, edges, measuredNodes, nodeLayoutHandlers, dragData]);
 };

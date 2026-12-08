@@ -17,6 +17,8 @@ import { NodeData } from '../DiagramRenderer.types';
 import { DiagramNodeType } from '../node/NodeTypes.types';
 import { ForcedDimensions, LabelSize, RawDiagram } from './layout.types';
 
+import { NodeHandleLookup } from '../edge/nodeHandleLookup';
+
 export interface ILayoutEngine {
   /**
    * Measures the inside label within the available content width, or returns null when no measurement is available.
@@ -52,7 +54,8 @@ export interface INodeLayoutHandler<T extends NodeData> {
   calculateCustomNodeEdgeHandlePosition?(
     node: Node<NodeData>,
     handlePosition: Position,
-    handle: NodeHandle
+    handle: NodeHandle,
+    handles?: NodeHandleLookup
   ): XYPosition;
 
   calculateCustomNodeBorderNodePosition?(

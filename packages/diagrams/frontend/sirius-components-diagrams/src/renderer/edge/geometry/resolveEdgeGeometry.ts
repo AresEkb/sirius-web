@@ -15,11 +15,31 @@ import { NodeLookup } from '@xyflow/system';
 import parse from 'svg-path-parser';
 import { EdgeData, NodeData } from '../../DiagramRenderer.types';
 import { INodeLayoutHandler } from '../../layout/LayoutEngine.types';
-import { evaluateAbsolutePosition } from '../../node/NodeUtils';
 import { DiagramNodeType } from '../../node/NodeTypes.types';
+import { getNodeHandleLookup, HandleLookupCache } from '../nodeHandleLookup';
 import { getEdgeEndpointCoordinates } from '../EdgeLayout';
-import { EdgeDragData, EdgeGeometryInput, RenderedDiagram } from './edgeGeometry.types';
+import { EdgeDragData, EdgeGeometry, EdgeGeometryInput, RenderedDiagram } from './edgeGeometry.types';
 import { computeEdgeGeometry, getBendingPoints } from './edgeGeometry';
+
+export interface MeasurementSnapshot {
+  values: unknown[];
+  key: object;
+}
+export type MeasurementCache = Map<string, MeasurementSnapshot>;
+export type RenderedEdgeCache = WeakMap<
+  Edge<EdgeData>,
+  {
+    geometryKey: string;
+    edge: Edge<EdgeData>;
+    sourceNode: Node<NodeData> | undefined;
+    targetNode: Node<NodeData> | undefined;
+    sourceKey: object | undefined;
+    targetKey: object | undefined;
+    handlers: INodeLayoutHandler<NodeData>[];
+    activeGeometry: EdgeGeometry | null;
+    input: EdgeGeometryInput;
+  }
+>;
 
 /** Retains DOM handle measurements while resolving current canonical node positions. */
 export const createGeometryNodeLookup = (
@@ -33,12 +53,41 @@ export const createGeometryNodeLookup = (
       lookup.set(node.id, { ...measured, ...node });
     }
   });
+  const absolutePositions = new Map<string, XYPosition | null>();
+  const resolvePosition = (node: Node<NodeData>): XYPosition => {
+    const known = absolutePositions.get(node.id);
+    if (known) return known;
+    const trail: Node<NodeData>[] = [];
+    let current: Node<NodeData> | undefined = node;
+    while (current) {
+      const position = absolutePositions.get(current.id);
+      if (position !== undefined) {
+        if (position === null) throw new Error('Cyclic diagram containment at node ' + current.id);
+        break;
+      }
+      absolutePositions.set(current.id, null);
+      trail.push(current);
+      current = current.parentId ? lookup.get(current.parentId) : undefined;
+    }
+    let parentPosition = current ? absolutePositions.get(current.id) : null;
+    while (trail.length) {
+      const child = trail.pop()!;
+      const position = { ...child.position };
+      if (parentPosition) {
+        position.x = parentPosition.x + position.x;
+        position.y = parentPosition.y + position.y;
+      }
+      absolutePositions.set(child.id, position);
+      parentPosition = position;
+    }
+    return absolutePositions.get(node.id)!;
+  };
   nodes.forEach((node) => {
     const internal = lookup.get(node.id);
     if (internal) {
       lookup.set(node.id, {
         ...internal,
-        internals: { ...internal.internals, positionAbsolute: evaluateAbsolutePosition(node, lookup) },
+        internals: { ...internal.internals, positionAbsolute: resolvePosition(node) },
       });
     }
   });
@@ -65,7 +114,8 @@ const isHorizontalPosition = (position: Position): boolean => {
 export const resolveEdgeGeometryInput = (
   edge: Edge<EdgeData>,
   nodeLookup: NodeLookup<InternalNode<Node<NodeData>>>,
-  nodeLayoutHandlers: INodeLayoutHandler<NodeData>[]
+  nodeLayoutHandlers: INodeLayoutHandler<NodeData>[],
+  handleLookup: HandleLookupCache = new WeakMap()
 ): EdgeGeometryInput | null => {
   const sourceNode = nodeLookup.get(edge.source);
   const targetNode = nodeLookup.get(edge.target);
@@ -74,18 +124,10 @@ export const resolveEdgeGeometryInput = (
   }
   const sourceHandleId = edge.sourceHandle ?? '';
   const targetHandleId = edge.targetHandle ?? '';
-  const sourceHandle = [
-    ...(sourceNode.internals.handleBounds?.source ?? []),
-    ...(sourceNode.internals.handleBounds?.target ?? []),
-  ].find((handle) => {
-    return handle.id === sourceHandleId;
-  });
-  const targetHandle = [
-    ...(targetNode.internals.handleBounds?.source ?? []),
-    ...(targetNode.internals.handleBounds?.target ?? []),
-  ].find((handle) => {
-    return handle.id === targetHandleId;
-  });
+  const sourceHandles = getNodeHandleLookup(sourceNode, handleLookup);
+  const targetHandles = getNodeHandleLookup(targetNode, handleLookup);
+  const sourceHandle = sourceHandles.measured.get(sourceHandleId);
+  const targetHandle = targetHandles.measured.get(targetHandleId);
   if (!sourceHandle || !targetHandle) {
     return null;
   }
@@ -104,14 +146,16 @@ export const resolveEdgeGeometryInput = (
     sourcePosition,
     sourceHandleId ?? '',
     edge.markerStart,
-    sourceLayoutHandler?.calculateCustomNodeEdgeHandlePosition
+    sourceLayoutHandler?.calculateCustomNodeEdgeHandlePosition,
+    sourceHandles
   );
   let { x: targetX, y: targetY } = getEdgeEndpointCoordinates(
     targetNode,
     targetPosition,
     targetHandleId ?? '',
     edge.markerEnd,
-    targetLayoutHandler?.calculateCustomNodeEdgeHandlePosition
+    targetLayoutHandler?.calculateCustomNodeEdgeHandlePosition,
+    targetHandles
   );
 
   const rawSource = { x: sourceX, y: sourceY };
@@ -229,12 +273,13 @@ export const getEdgesUpdatedWithGeometry = (
   nodeLayoutHandlers: INodeLayoutHandler<NodeData>[]
 ): Edge<EdgeData>[] => {
   const lookup = createGeometryNodeLookup(nodes, measuredNodes);
+  const handleLookup: HandleLookupCache = new WeakMap();
   let changed = false;
   const prepared = edges.map((edge) => {
     if (edge.type !== 'manhattan' || !edge.data) {
       return edge;
     }
-    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers);
+    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers, handleLookup);
     if (!input) {
       return edge;
     }
@@ -267,9 +312,66 @@ export const getRenderedDiagram = (
   edges: Edge<EdgeData>[],
   measuredNodes: NodeLookup<InternalNode<Node<NodeData>>>,
   nodeLayoutHandlers: INodeLayoutHandler<NodeData>[],
-  dragData: EdgeDragData | null
+  dragData: EdgeDragData | null,
+  renderedEdgeCache: RenderedEdgeCache = new WeakMap(),
+  measurementCache: MeasurementCache = new Map()
 ): RenderedDiagram => {
   const lookup = createGeometryNodeLookup(nodes, measuredNodes);
+  const handleLookup: HandleLookupCache = new WeakMap();
+  const canonicalNodes = new Map(nodes.map((node) => [node.id, node]));
+  // Keep only primitive measurements of current endpoints; mutable XYflow objects
+  // cannot serve as cache keys. Unchanged endpoints retain an opaque revision token.
+  const measurementKeys = new Map<string, object | undefined>();
+  let snapshot: MeasurementSnapshot;
+  let index: number;
+  let changed: boolean;
+  const record = (value: unknown) => {
+    if (!Object.is(snapshot.values[index], value)) changed = true;
+    snapshot.values[index++] = value;
+  };
+  const getMeasurementKey = (id: string): object | undefined => {
+    if (measurementKeys.has(id)) return measurementKeys.get(id);
+    const node = lookup.get(id);
+    if (!node) {
+      measurementCache.delete(id);
+      measurementKeys.set(id, void 0);
+      return void 0;
+    }
+    const existing = measurementCache.get(id);
+    changed = !existing;
+    snapshot = existing ?? { values: [], key: {} };
+    if (!existing) {
+      snapshot = { values: [], key: {} };
+      measurementCache.set(id, snapshot);
+    }
+    index = 0;
+    const previousLength = snapshot.values.length;
+    record(node.width);
+    record(node.height);
+    record(node.internals?.positionAbsolute?.x);
+    record(node.internals?.positionAbsolute?.y);
+    for (const type of ['source', 'target'] as const) {
+      const handles = node.internals?.handleBounds?.[type];
+      record(handles?.length);
+      if (handles)
+        for (const handle of handles) {
+          record(handle.id);
+          record(handle.nodeId);
+          record(handle.type);
+          record(handle.position);
+          record(handle.x);
+          record(handle.y);
+          record(handle.width);
+          record(handle.height);
+        }
+    }
+    if (previousLength !== index) changed = true;
+    snapshot.values.length = index;
+    if (changed) snapshot.key = {};
+    measurementKeys.set(id, snapshot.key);
+    return snapshot.key;
+  };
+
   const offsets = new Map<string, Map<string, XYPosition>>();
   const addOffset = (nodeId: string, handleId: string | null | undefined, offset: XYPosition | undefined): void => {
     if (!handleId || !offset) {
@@ -283,15 +385,67 @@ export const getRenderedDiagram = (
     if (edge.type !== 'manhattan' || !edge.data) {
       return edge;
     }
-    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers);
+    const sourceNode = canonicalNodes.get(edge.source),
+      targetNode = canonicalNodes.get(edge.target);
+    const sourceKey = getMeasurementKey(edge.source),
+      targetKey = getMeasurementKey(edge.target);
+    const activeGeometry = dragData?.edgeId === edge.id ? dragData.geometry : null;
+    const previous = renderedEdgeCache.get(edge);
+    if (
+      previous &&
+      previous.sourceNode === sourceNode &&
+      previous.targetNode === targetNode &&
+      previous.sourceKey === sourceKey &&
+      previous.targetKey === targetKey &&
+      previous.handlers === nodeLayoutHandlers &&
+      previous.activeGeometry === activeGeometry
+    ) {
+      addOffset(edge.source, edge.sourceHandle, previous.input.sourceAlignmentOffset);
+      addOffset(edge.target, edge.targetHandle, previous.input.targetAlignmentOffset);
+      return previous.edge;
+    }
+    const input = resolveEdgeGeometryInput(edge, lookup, nodeLayoutHandlers, handleLookup);
     if (!input) {
       return edge;
     }
     addOffset(edge.source, edge.sourceHandle, input.sourceAlignmentOffset);
     addOffset(edge.target, edge.targetHandle, input.targetAlignmentOffset);
     const geometry = dragData?.edgeId === edge.id ? dragData.geometry : computeEdgeGeometry(input);
-    return { ...edge, data: { ...edge.data, edgePath: geometry.path, rectilinearGeometry: geometry } };
+    const geometryKey = JSON.stringify(geometry);
+    const reconnectable = dragData?.edgeId === edge.id ? false : edge.reconnectable;
+    const cached = renderedEdgeCache.get(edge);
+    if (cached?.geometryKey === geometryKey && cached.edge.reconnectable === reconnectable) {
+      renderedEdgeCache.set(edge, {
+        ...cached,
+        sourceNode,
+        targetNode,
+        sourceKey,
+        targetKey,
+        handlers: nodeLayoutHandlers,
+        activeGeometry,
+        input,
+      });
+      return cached.edge;
+    }
+    const rendered = {
+      ...edge,
+      reconnectable,
+      data: { ...edge.data, edgePath: geometry.path, rectilinearGeometry: geometry },
+    };
+    renderedEdgeCache.set(edge, {
+      geometryKey,
+      edge: rendered,
+      sourceNode,
+      targetNode,
+      sourceKey,
+      targetKey,
+      handlers: nodeLayoutHandlers,
+      activeGeometry,
+      input,
+    });
+    return rendered;
   });
+  for (const id of measurementCache.keys()) if (!measurementKeys.has(id)) measurementCache.delete(id);
   const renderedNodes = nodes.map((node) => {
     const handles = offsets.get(node.id);
     let changed = false;
