@@ -11,7 +11,8 @@
  *     Obeo - initial API and implementation
  *******************************************************************************/
 import { EdgeLabelRenderer, Position, ReactFlowState, useStore } from '@xyflow/react';
-import { useContext, useMemo } from 'react';
+import { useContext, useMemo, useState } from 'react';
+import { useDiagramDirectEdit } from '../direct-edit/useDiagramDirectEdit';
 import { DiagramContext } from '../../contexts/DiagramContext';
 import { DiagramContextValue } from '../../contexts/DiagramContext.types';
 import { useLabelMove } from '../move/useLabelMove';
@@ -35,7 +36,24 @@ const getTranslateFromHandlePositon = (position: Position) => {
 
 const zoomSelector = (state: ReactFlowState) => state.panZoom?.getViewport().zoom || 1;
 
-export const DraggableEdgeLabels = ({
+export const DraggableEdgeLabels = (props: DraggableEdgeLabelsProps) => {
+  const { currentlyEditedLabelId } = useDiagramDirectEdit();
+  const [editorInitialized, setEditorInitialized] = useState(false);
+  const labels = [props.data?.beginLabel, props.data?.label, props.data?.endLabel];
+  if (!editorInitialized && labels.some((label) => label && label.id === currentlyEditedLabelId)) {
+    setEditorInitialized(true);
+  }
+  return labels.some(
+    (label) =>
+      label &&
+      (editorInitialized || label.text.length > 0 || label.iconURL.length > 0 || label.id === currentlyEditedLabelId) &&
+      (!label.style.visibility || label.style.visibility === 'visible')
+  ) ? (
+    <DraggableEdgeLabelsWithContent {...props} />
+  ) : null;
+};
+
+const DraggableEdgeLabelsWithContent = ({
   id,
   data,
   selected,
