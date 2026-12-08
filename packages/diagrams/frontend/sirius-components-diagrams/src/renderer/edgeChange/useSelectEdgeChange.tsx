@@ -10,7 +10,7 @@
  * Contributors:
  *     Obeo - initial API and implementation
  *******************************************************************************/
-import { Edge, EdgeChange, InternalNode, Node, useStoreApi } from '@xyflow/react';
+import { Edge, EdgeChange, Node, useStoreApi } from '@xyflow/react';
 import { useStore } from '../../representation/useStore';
 import { EdgeData, NodeData } from '../DiagramRenderer.types';
 import { UseSelectEdgeChangeValue } from './useSelectEdgeChange.types';
@@ -19,84 +19,54 @@ export const useSelectEdgeChange = (): UseSelectEdgeChangeValue => {
   const reactFlowStore = useStoreApi<Node<NodeData>, Edge<EdgeData>>();
   const { setNodes, setEdges } = useStore();
   const onEdgeSelectedChange = (changes: EdgeChange<Edge<EdgeData>>[]) => {
-    const edgesId = changes.filter((change) => change.type === 'select').map((change) => change['id']);
-    const edgesToUpdate: Edge<EdgeData>[] = [];
-    const nodesToUpdate: InternalNode<Node<NodeData>>[] = [];
-    edgesId.forEach((edgeId) => {
-      const edge = reactFlowStore.getState().edgeLookup.get(edgeId);
-      if (edge) {
-        const source = reactFlowStore.getState().nodeLookup.get(edge.source);
-        const target = reactFlowStore.getState().nodeLookup.get(edge.target);
-        if (source && target) {
-          edgesToUpdate.push(edge);
-          nodesToUpdate.push(source, target);
-        }
+    const { edgeLookup, nodeLookup } = reactFlowStore.getState();
+    const firstChangeById = new Map<string, EdgeChange<Edge<EdgeData>>>();
+    const selected = new Set<string>(),
+      unselected = new Set<string>();
+    for (const change of changes) {
+      if ('id' in change && !firstChangeById.has(change.id)) firstChangeById.set(change.id, change);
+      if (change.type === 'select') (change.selected ? selected : unselected).add(change.id);
+    }
+    const incidentChanges = new Map<string, Map<string, EdgeChange<Edge<EdgeData>>>>();
+    for (const id of new Set([...selected, ...unselected])) {
+      const edge = edgeLookup.get(id);
+      if (!edge || !nodeLookup.has(edge.source) || !nodeLookup.has(edge.target)) continue;
+      for (const nodeId of [edge.source, edge.target]) {
+        let byEdge = incidentChanges.get(nodeId);
+        if (!byEdge) incidentChanges.set(nodeId, (byEdge = new Map()));
+        byEdge.set(id, firstChangeById.get(id)!);
       }
+    }
+    setNodes((previousNodes) => {
+      let changed = false;
+      const updated = previousNodes.map((node) => {
+        const byEdge = incidentChanges.get(node.id);
+        if (!byEdge) return node;
+        let handlesChanged = false;
+        const connectionHandles = node.data.connectionHandles.map((handle) => {
+          const change = byEdge.get(handle.edgeId);
+          if (!change) return handle;
+          const isHidden = !(change.type === 'select' && change.selected);
+          if (handle.isHidden === isHidden) return handle;
+          handlesChanged = true;
+          return { ...handle, isHidden };
+        });
+        if (!handlesChanged) return node;
+        changed = true;
+        return { ...node, data: { ...node.data, connectionHandles } };
+      });
+      return changed ? updated : previousNodes;
     });
-
-    setNodes((previousNodes) =>
-      previousNodes.map((previousNode) => {
-        const candidateEdges = edgesToUpdate.filter(
-          (edge) => edge.source === previousNode.id || edge.target === previousNode.id
-        );
-
-        const isNodeCandidate = nodesToUpdate.map((node) => node.id).includes(previousNode.id);
-        if (isNodeCandidate && candidateEdges.length > 0) {
-          const candidateChanges = changes.filter((change) =>
-            candidateEdges.map((edge) => edge.id).includes(change['id'])
-          );
-
-          if (candidateChanges.length > 0) {
-            const newHandles = previousNode.data.connectionHandles.map((handle) => {
-              const candidateChange = candidateChanges.find((change) => change['id'] === handle.edgeId);
-              if (candidateChange) {
-                return {
-                  ...handle,
-                  isHidden: !candidateChange['selected'],
-                };
-              }
-              return handle;
-            });
-
-            return {
-              ...previousNode,
-              data: {
-                ...previousNode.data,
-                connectionHandles: newHandles,
-              },
-            };
-          }
-        }
-
-        return previousNode;
-      })
-    );
-
-    const selectedEdgesIds: string[] = changes
-      .filter((change) => change.type === 'select' && change.selected)
-      .map((change) => change['id']);
-    const unSelectedEdgesIds = changes
-      .filter((change) => change.type === 'select' && !change.selected)
-      .map((change) => change['id']);
-
-    setEdges((previousEdges) =>
-      previousEdges.map((previousEdge) => {
-        if (selectedEdgesIds.find((id) => id === previousEdge.id)) {
-          return {
-            ...previousEdge,
-            reconnectable: true,
-            selected: true,
-          };
-        } else if (unSelectedEdgesIds.find((id) => id === previousEdge.id)) {
-          return {
-            ...previousEdge,
-            reconnectable: false,
-            selected: false,
-          };
-        }
-        return previousEdge;
-      })
-    );
+    setEdges((previousEdges) => {
+      let changed = false;
+      const updated = previousEdges.map((edge) => {
+        const value = selected.has(edge.id) ? true : unselected.has(edge.id) ? false : null;
+        if (value === null || (edge.selected === value && edge.reconnectable === value)) return edge;
+        changed = true;
+        return { ...edge, selected: value, reconnectable: value };
+      });
+      return changed ? updated : previousEdges;
+    });
   };
 
   return { onEdgeSelectedChange };

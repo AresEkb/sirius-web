@@ -21,14 +21,17 @@ import { UseDiagramSelectionValue } from './useDiagramSelection.types';
  * Compute the list of new selected diagram elements while keeping the order of any
  * elements which was already selected before. This ensure we keep the selection order stable.
  */
-const mergeNewSelectedElementIds = (previousSelectedElementsIds: string[], newSelectedElementId: string[]) => {
-  if (newSelectedElementId.length === 0) {
-    return [];
-  } else {
-    return previousSelectedElementsIds
-      .filter((id) => newSelectedElementId.includes(id))
-      .concat(newSelectedElementId.filter((id) => !previousSelectedElementsIds.includes(id)));
-  }
+const mergeNewSelectedElementIds = (previousSelectedElementsIds: string[], newSelectedElementIds: string[]) => {
+  if (!newSelectedElementIds.length) return previousSelectedElementsIds.length ? [] : previousSelectedElementsIds;
+  const previous = new Set(previousSelectedElementsIds),
+    next = new Set(newSelectedElementIds);
+  const merged = previousSelectedElementsIds
+    .filter((id) => next.has(id))
+    .concat(newSelectedElementIds.filter((id) => !previous.has(id)));
+  return merged.length === previousSelectedElementsIds.length &&
+    merged.every((id, index) => id === previousSelectedElementsIds[index])
+    ? previousSelectedElementsIds
+    : merged;
 };
 
 /**

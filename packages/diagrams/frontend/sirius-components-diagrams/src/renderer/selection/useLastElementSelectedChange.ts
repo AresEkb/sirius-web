@@ -107,13 +107,14 @@ export const useLastElementSelectedChange = (): UseLastElementSelectedChangeValu
 
       if (!containsBorderNodeSelectionChange) {
         const candidateId = computedLastSelectedElement(changes, sortedSelectedElementIds);
-        return nodes.map((previousNode) => ({
-          ...previousNode,
-          data: {
-            ...previousNode.data,
-            isLastNodeSelected: previousNode.id === candidateId,
-          },
-        }));
+        let changed = false;
+        const updated = nodes.map((previousNode) => {
+          const isLastNodeSelected = previousNode.id === candidateId;
+          if (!!previousNode.data.isLastNodeSelected === isLastNodeSelected) return previousNode;
+          changed = true;
+          return { ...previousNode, data: { ...previousNode.data, isLastNodeSelected } };
+        });
+        return changed ? updated : nodes;
       } else {
         return nodes;
       }
