@@ -154,7 +154,7 @@ export const DiagramRepresentation = memo(
         if (!diagramDescriptionLoading) {
           setState((prevState) => ({
             ...prevState,
-            diagramDescription: diagramDescriptionData?.viewer.editingContext.representation.description,
+            diagramDescription: diagramDescriptionData?.viewer?.editingContext?.representation?.description,
           }));
         }
         if (diagramDescriptionError) {
@@ -164,7 +164,7 @@ export const DiagramRepresentation = memo(
       }, [diagramDescriptionLoading, diagramDescriptionData, diagramDescriptionError]);
 
       const diagramDescription: GQLDiagramDescription | undefined =
-        diagramDescriptionData?.viewer.editingContext.representation.description;
+        diagramDescriptionData?.viewer?.editingContext?.representation?.description;
 
       if (state.message) {
         return <div>{state.message}</div>;
