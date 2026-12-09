@@ -13,6 +13,7 @@
 import { gql, useMutation } from '@apollo/client';
 import { ServerContext, ServerContextValue, getCSSColor, useMultiToast } from '@eclipse-sirius/sirius-components-core';
 import Button from '@mui/material/Button';
+import Tooltip from '@mui/material/Tooltip';
 import { useContext, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { makeStyles } from 'tss-react/mui';
@@ -144,23 +145,34 @@ export const ToolbarAction = ({ editingContextId, formId, widget, readOnly }: To
     return imageURL;
   };
 
+  const button = (
+    <Button
+      data-testid={widget.buttonLabel}
+      aria-label={widget.label || undefined}
+      size="small"
+      variant="contained"
+      color="primary"
+      onClick={onClick}
+      disabled={readOnly || widget.readOnly}
+      classes={{ root: classes.style }}>
+      {widget.imageURL?.length ?? 0 > 0 ? (
+        <img className={classes.icon} width="16" height="16" alt={widget.label} src={getImageURL(widget)} />
+      ) : null}
+      {widget.buttonLabel}
+    </Button>
+  );
+
   return (
     <div>
-      <HelpTooltip editingContextId={editingContextId} formId={formId} widgetId={widget.id}>
-        <Button
-          data-testid={widget.buttonLabel}
-          size="small"
-          variant="contained"
-          color="primary"
-          onClick={onClick}
-          disabled={readOnly || widget.readOnly}
-          classes={{ root: classes.style }}>
-          {widget.imageURL?.length ?? 0 > 0 ? (
-            <img className={classes.icon} width="16" height="16" alt={widget.label} src={getImageURL(widget)} />
-          ) : null}
-          {widget.buttonLabel}
-        </Button>
-      </HelpTooltip>
+      {widget.hasHelpText ? (
+        <HelpTooltip editingContextId={editingContextId} formId={formId} widgetId={widget.id}>
+          {button}
+        </HelpTooltip>
+      ) : (
+        <Tooltip title={widget.label}>
+          <span>{button}</span>
+        </Tooltip>
+      )}
     </div>
   );
 };
